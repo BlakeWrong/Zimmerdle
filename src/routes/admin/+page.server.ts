@@ -1,0 +1,48 @@
+import { db, gameUrl, today } from '#lib/server/app.ts';
+import type { AdminClip, Scheduled } from './clips.ts';
+import { movieFromAlbum } from '#lib/server/movies.ts';
+
+interface Track { id: number; title: string; artist: string | null; album: string | null; duration: number; missing: number; clips: number; movie_id: number | null; movie_title: string | null; movie_year: number | null; movie_poster: string | null }
+interface Request { id: number; title: string; movie_id: number; requested_at: string; track_id: number | null; movie: string; poster_path: string | null }
+
+export const load = () => {
+	// A song whose file has gone is kept while it has clips, so those can still be managed.
+	const tracks = db
+		.prepare(
+			`SELECT * FROM (
+			   SELECT t.id, t.title, t.artist, t.album, t.duration, t.missing, t.path,
+			     (SELECT COUNT(*) FROM clips c WHERE c.track_id = t.id) AS clips,
+			     m.id AS movie_id, m.title AS movie_title, m.year AS movie_year, m.poster_path AS movie_poster
+			   FROM tracks t
+			   LEFT JOIN wanted w ON w.id = (SELECT MIN(id) FROM wanted WHERE track_id = t.id)
+			   LEFT JOIN movies m ON m.id = w.movie_id
+			 ) WHERE missing = 0 OR clips > 0 ORDER BY album, path`
+		)
+		.all() as Track[];
+	const clips = db
+		.prepare(
+			`SELECT c.id, c.track_id, c.movie_id, m.poster_path, c.name, c.file, c.enabled, c.start_s, c.end_s,
+			   m.title AS movie, m.year, t.title AS track, t.artist
+			 FROM clips c JOIN movies m ON m.id = c.movie_id JOIN tracks t ON t.id = c.track_id
+			 ORDER BY m.title, t.title, c.id`
+		)
+		.all() as AdminClip[];
+	// Songs still on their way, and ones that arrived but have no clip yet.
+	const requests = db
+		.prepare(
+			`SELECT w.id, w.title, w.movie_id, w.requested_at, w.track_id, m.title AS movie, m.poster_path
+			 FROM wanted w JOIN movies m ON m.id = w.movie_id LEFT JOIN tracks t ON t.id = w.track_id
+			 WHERE w.track_id IS NULL OR (t.missing = 0 AND NOT EXISTS (SELECT 1 FROM clips c WHERE c.track_id = t.id))
+			 ORDER BY w.track_id IS NULL, w.requested_at DESC, w.id`
+		)
+		.all() as Request[];
+	return {
+		clips, requests, gameUrl, today: today(),
+		schedule: db.prepare('SELECT date, clip_id, source FROM schedule').all() as Scheduled,
+		tracks: tracks.map((t) => ({
+			id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration, clips: t.clips, missing: !!t.missing,
+			movie: t.movie_id === null ? null : { id: t.movie_id, title: t.movie_title!, year: t.movie_year, poster_path: t.movie_poster },
+			guess: t.album ? movieFromAlbum(t.album) : ''
+		}))
+	};
+};

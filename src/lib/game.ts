@@ -1,0 +1,67 @@
+/** Seconds of the clip unlocked at each attempt. */
+export const STEPS = [2, 4, 7, 10, 16, 30];
+export const FULL = STEPS[STEPS.length - 1];
+
+export interface Guess { title: string | null; correct: boolean } // no title: skipped
+export interface Answer { title: string; year: number | null; poster_path: string | null; track: string; artist: string | null }
+/** One day's game, as kept in the browser. The answer is there once the game is over. */
+export interface Saved { guesses: Guess[]; answer: Answer | null }
+
+const PREFIX = 'zimmerdle:v2:';
+export const saveKey = (date: string) => PREFIX + date;
+
+/** A stored game, or null if it isn't one. */
+export function parseSave(text: string | null): Saved | null {
+	try {
+		const saved = JSON.parse(text ?? 'null');
+		return Array.isArray(saved?.guesses) ? { guesses: saved.guesses, answer: saved.answer ?? null } : null;
+	} catch { return null; }
+}
+export function readHistory(storage: Storage): Map<string, Saved> {
+	const history = new Map<string, Saved>();
+	for (let i = 0; i < storage.length; i++) {
+		const key = storage.key(i)!;
+		const saved = key.startsWith(PREFIX) ? parseSave(storage.getItem(key)) : null;
+		if (saved) history.set(key.slice(PREFIX.length), saved);
+	}
+	return history;
+}
+
+export const hasWon = (guesses: Guess[]) => guesses.some((g) => g.correct);
+
+export interface Stats { played: number; wonPercent: number; streak: number; best: number; /** Wins by number of guesses. */ wins: number[]; missed: number }
+
+/** Totals over finished games. A streak is wins on days in a row; today only counts once it's finished. */
+export function getStats(history: Map<string, Saved>, today: string): Stats {
+	const dates = [...history.keys()].filter((d) => history.get(d)!.answer).sort();
+	const wins = STEPS.map(() => 0);
+	const dayNumber = (d: string) => Date.parse(d) / 86_400_000;
+	let missed = 0, run = 0, best = 0, last = -Infinity;
+	for (const date of dates) {
+		const { guesses } = history.get(date)!;
+		if (hasWon(guesses)) {
+			wins[Math.min(guesses.length, STEPS.length) - 1]++;
+			run = dayNumber(date) - last === 1 ? run + 1 : 1;
+			best = Math.max(best, run);
+		} else { missed++; run = 0; }
+		last = dayNumber(date);
+	}
+	const played = dates.length;
+	return {
+		played, missed, wins, best,
+		wonPercent: played ? Math.round(((played - missed) / played) * 100) : 0,
+		streak: dayNumber(today) - last <= 1 ? run : 0
+	};
+}
+
+/** The result as emoji, giving nothing away. */
+export function shareText(guesses: Guess[]): string {
+	const squares = STEPS.map((_, i) => { const g = guesses[i]; return !g ? '⬜' : g.correct ? '🟩' : g.title === null ? '⬛' : '🟥'; });
+	return `Zimmerdle ${hasWon(guesses) ? guesses.length : 'X'}/${STEPS.length}\n${squares.join('')}`;
+}
+
+/** 3725000 -> "01:02:05" */
+export function countdown(ms: number): string {
+	const s = Math.max(0, Math.ceil(ms / 1000));
+	return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+}

@@ -1,0 +1,35 @@
+/* Shared by every admin screen. */
+.admin { min-height: 100vh; }
+.admin a { color: #fff; }
+.admin a:hover { color: #8fd97b; }
+.admin h1, .admin h2, .admin p { margin: 0; }
+.admin h1 { font-size: 24px; line-height: 1.3; }
+.admin h2 { font-size: 20px; }
+.admin :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.admin ::placeholder { color: #9a9a9a; opacity: 1; }
+.admin .dim { color: var(--dim); }
+.admin .small { font-size: 14px; color: var(--dim); }
+.admin .ok { color: #8fd97b; }
+.admin .warn { color: #f0b94d; }
+.admin .bad { color: var(--bad); }
+/* Bordered button; go = main action, danger = destructive */
+.admin .b { display: inline-flex; color: #fff; align-items: center; justify-content: center; white-space: nowrap; min-height: 44px; padding: 0 14px; background: var(--bg); border: 1px solid var(--line); cursor: pointer; }
+.admin .b:hover { background: #2a2a2a; }
+.admin .b.go { background: var(--good); border-color: var(--good); }
+.admin .b.go:hover { background: #176604; }
+.admin .b.danger { border-color: var(--bad); color: var(--bad); }
+.admin .b:disabled { background: var(--bg); border-color: var(--mid); color: #9a9a9a; cursor: default; opacity: 1; }
+/* Plain button: a row, a day, a link */
+.admin .n { background: none; border: 0; padding: 0; text-align: left; }
+.admin .row:hover { background: #2a2a2a; }
+.admin .f { display: block; height: 44px; width: 100%; padding: 0 14px; background: var(--bg); border: 1px solid var(--line); }
+.admin label > .f { margin-top: 4px; }
+.admin .scroll { position: relative; overflow-x: auto; } /* relative, so hidden headings scroll with the table */
+.admin table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.admin th { text-align: left; font-weight: 400; color: var(--dim); padding: 0 16px 10px 0; border-bottom: 1px solid var(--line); }
+.admin td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--mid); }
+/* A label dressed as a button, with the file input stretched invisibly over it */
+.admin .file { position: relative; }
+.admin .file:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
+.admin .file:has(:disabled) { color: #9a9a9a; border-color: var(--mid); }
+.admin .file input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }

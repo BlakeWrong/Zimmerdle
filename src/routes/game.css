@@ -1,0 +1,19 @@
+/* Shared by the parts of the game page. */
+.game { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; font-size: 17px; }
+.game h1, .game h2, .game h3, .game p { margin: 0; }
+.game a { color: var(--dim); }
+.game a:hover { color: #fff; }
+.game :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.game ::placeholder { color: #9a9a9a; opacity: 1; }
+.game .dim { color: var(--dim); }
+.game .b { min-height: 46px; padding: 0 14px; background: var(--bg); border: 1px solid var(--line); }
+.game .b:hover { background: #2a2a2a; }
+.game .b:disabled { cursor: default; }
+.game .b.go { background: var(--good); border-color: var(--good); }
+.game .b.go:hover { background: #176604; }
+.game .b.go:disabled { background: #17430c; border-color: #17430c; color: #a9b8a5; opacity: 1; }
+/* Icon button */
+.game .i { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; background: none; border: 0; }
+.game .i:hover { background: #2a2a2a; }
+.game .i:disabled { opacity: 0.35; background: none; }
+.game .clock { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }

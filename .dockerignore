@@ -1,8 +1,12 @@
 node_modules
-npm-debug.log
+.svelte-kit
+build
+data
+legacy
+deploy
+tests
 .git
 .github
-.gitignore
 .claude
-.env
+.env*
 *.log
