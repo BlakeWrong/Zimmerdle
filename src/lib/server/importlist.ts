@@ -3,14 +3,15 @@ import { addMovie } from './answers';
 import { bestMatch } from './appearances';
 import type { DB } from './db';
 import { saveMovie, searchMovies, type Movie } from './movies';
-import { normalize } from './wanted';
+import { baseTitle, isGeneric, normalize } from '../titles';
+import { genericScore } from './wanted';
 
 export interface ListRow { movie: string; year: number | null; title: string; artist: string }
 /**
  * new: will be requested. link: the song is in the library, so the movie is added to it.
  * library, requested, repeat: nothing to do. The rest can't be imported.
  */
-export type ItemStatus = 'new' | 'link' | 'library' | 'requested' | 'repeat' | 'incomplete' | 'no-movie' | 'generic';
+export type ItemStatus = 'new' | 'link' | 'library' | 'requested' | 'repeat' | 'incomplete' | 'no-movie';
 export interface ListItem extends ListRow { status: ItemStatus; match: Movie | null; trackId?: number }
 
 /** Rows of a CSV or tab-separated file. Quoted fields can hold commas, quotes and line breaks. */
@@ -49,9 +50,6 @@ export function parseList(input: string): ListRow[] {
 	return list;
 }
 
-/** Composers reuse these, so the title and artist can't tell which film's version arrived. */
-const GENERIC = /^(the )?(main (title|titles|theme|title theme)|(end|closing|opening) (title|titles|credits|theme)|theme|love theme|opening|overture|prologue|epilogue|finale|the end|suite|intro|introduction|title)( (suite|theme|song))?$/;
-
 /** Works out what each row would do. Changes nothing. */
 export async function planImport(db: DB, rows: ListRow[], find: (name: string, year: number | null) => Promise<Movie | undefined>): Promise<ListItem[]> {
 	// Look each movie up once, a few at a time.
@@ -62,9 +60,9 @@ export async function planImport(db: DB, rows: ListRow[], find: (name: string, y
 		for (let next = queue.shift(); next; next = queue.shift()) found.set(next[0], await find(next[1].movie, next[1].year));
 	}));
 
-	type Known = { id: number; title: string; artist: string | null };
-	const byTitle = <T extends { title: string }>(all: T[]) => Map.groupBy(all, (t) => normalize(t.title));
-	const tracks = byTitle(db.prepare('SELECT id, title, artist FROM tracks WHERE missing = 0').all() as Known[]);
+	type Known = { id: number; title: string; artist: string | null; album?: string | null };
+	const byTitle = <T extends { title: string }>(all: T[]) => Map.groupBy(all, (t) => (isGeneric(t.title) ? baseTitle(t.title) : normalize(t.title)));
+	const tracks = byTitle(db.prepare('SELECT id, title, artist, album FROM tracks WHERE missing = 0').all() as Known[]);
 	const wanted = byTitle(db.prepare('SELECT id, title, artist, movie_id FROM wanted').all() as (Known & { movie_id: number })[]);
 	const has = db.prepare(`SELECT 1 FROM track_movies WHERE track_id = @t AND movie_id = @m UNION SELECT 1 FROM clips WHERE track_id = @t AND movie_id = @m
 		UNION SELECT 1 FROM tracks WHERE id = @t AND movie_id = @m UNION SELECT 1 FROM wanted WHERE track_id = @t AND movie_id = @m`);
@@ -74,11 +72,12 @@ export async function planImport(db: DB, rows: ListRow[], find: (name: string, y
 		if (!row.movie || !row.title || !row.artist) return item('incomplete');
 		const match = found.get(`${row.movie.toLowerCase()}|${row.year}`);
 		if (!match) return item('no-movie');
-		const key = normalize(row.title);
-		const same = (o: { title: string; artist: string | null }) => normalize(o.title) === key && shareArtist(o.artist, row.artist);
-		if (GENERIC.test(key)) return item('generic', { match });
+		const generic = isGeneric(row.title);
+		const name = generic ? baseTitle : normalize;
+		const key = name(row.title);
+		const same = (o: { title: string; artist: string | null }) => name(o.title) === key && shareArtist(o.artist, row.artist);
 		if (seen.some((s) => s.match!.id === match.id && same(s))) return item('repeat', { match });
-		const track = tracks.get(key)?.find(same);
+		const track = tracks.get(key)?.find((t) => same(t) && (!generic || has.get({ t: t.id, m: match.id }) || genericScore({ ...t, album: t.album ?? null }, match.title)));
 		const out = track ? item(has.get({ t: track.id, m: match.id }) ? 'library' : 'link', { match, trackId: track.id })
 			: item(wanted.get(key)?.some((w) => w.movie_id === match.id && same(w)) ? 'requested' : 'new', { match });
 		seen.push(out);
@@ -106,7 +105,7 @@ export const saveImport = (db: DB, items: ListItem[]) =>
 			if (!changes) continue;
 			requested++;
 			const id = Number(lastInsertRowid);
-			const first = open.find((o) => normalize(o.title) === normalize(title) && shareArtist(o.artist, artist));
+			const first = !isGeneric(title) && open.find((o) => normalize(o.title) === normalize(title) && shareArtist(o.artist, artist));
 			if (first) copies.push({ id, of: first.id });
 			else { open.push({ id, title, artist }); download.push({ id, title, artist, movie: match!.title }); }
 		}

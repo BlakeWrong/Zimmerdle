@@ -4,6 +4,7 @@
 	import type { Movie } from '#lib/server/movies.ts';
 	import type { FilmSong } from '#lib/server/appearances.ts';
 	import type { AlbumResult, SongResult } from '#lib/server/wanted.ts';
+	import { isGeneric, namesMovie } from '#lib/titles.ts';
 	import { clock, sameSong } from './clips.ts';
 	import Poster from './Poster.svelte';
 	import type { PageData } from './$types';
@@ -48,8 +49,10 @@
 		[...chosen.filter((c) => !songs.includes(c) && !(extra as SongResult[]).includes(c)), ...extra, ...songs].map((song) => {
 			const row = { song, drop: (extra as SongResult[]).includes(song) ? (song as FilmSong) : null, listed: songs.includes(song), note: '', owned: null as Track | null };
 			const close = (t: Track) => song.duration !== null && same(t.title, song.title) && Math.abs(t.duration - song.duration) <= 4;
-			const have = data.tracks.filter((t) => !t.missing && (sameSong(t, song) || close(t)));
+			let have = data.tracks.filter((t) => !t.missing && (sameSong(t, song) || close(t)));
 			if (have.some((t) => moviesOf(t).some((m) => m.id === movie?.id))) return { ...row, note: 'In library' };
+			// Another movie's "Main Title" is a different piece of music.
+			if (isGeneric(song.title)) have = have.filter((t) => movie && namesMovie(`${t.title} / ${t.album ?? ''}`, movie.title));
 			// The same song from another movie: add this movie to it, and don't download it twice.
 			const owned = have.find((t) => sameSong(t, song));
 			if (owned) { const from = moviesOf(owned)[0]; return { ...row, owned, note: `In library${from ? ` from ${from.title}` : ''}` }; }

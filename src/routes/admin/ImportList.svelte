@@ -12,9 +12,9 @@ Rules:
 - Song and artist should be written as they appear on Spotify or Apple Music. For a score piece, the artist is the composer.
 - If a song is well known from more than one movie, add a row for each movie, with the one it's best known for first.
 - Only include songs that are actually heard in that movie. Check anything you aren't sure of, and leave it out if you can't confirm it.
-- Leave out pieces with generic titles such as "Main Title" or "End Credits".
+- Generic titles such as "Main Title" or "End Credits" are fine. Use the title as it's listed on the soundtrack.
 - Put quotes around anything that contains a comma. Only output the CSV.`;
-	const PROBLEMS: Partial<Record<ItemStatus, string>> = { incomplete: 'Needs a movie, song and artist', 'no-movie': 'Movie not found', generic: 'Title is used by too many movies' };
+	const PROBLEMS: Partial<Record<ItemStatus, string>> = { incomplete: 'Needs a movie, song and artist', 'no-movie': 'Movie not found' };
 
 	let text = $state('');
 	let items = $state.raw<ListItem[] | null>(null);
@@ -27,7 +27,7 @@ Rules:
 	const fresh = $derived(of('new'));
 	const links = $derived(of('link'));
 	const skipped = $derived(of('library', 'requested', 'repeat').length);
-	const problems = $derived(of('incomplete', 'no-movie', 'generic'));
+	const problems = $derived(of('incomplete', 'no-movie'));
 	/** Found, but under a different name than the list used. */
 	const renamed = $derived([...fresh, ...links].filter((i) => i.match!.title.toLowerCase() !== i.movie.toLowerCase()));
 	const songs = (n: number) => `${n} song${n === 1 ? '' : 's'}`;

@@ -1,48 +1,71 @@
 import { shareArtist } from '../artists';
+import { baseTitle, claimsMovie, isGeneric, looksLike, namesMovie, normalize } from '../titles';
 import type { DB } from './db';
 
 export interface AlbumResult { id: number; name: string; artist: string; tracks: number }
 export interface SongResult { title: string; artist: string; album: string; /** Null when the version isn't known. */ duration: number | null; url: string | null }
 
-/** Lowercase, and drop accents, punctuation and bracketed extras like "(From ...)". */
-export function normalize(s: string): string {
-	const plain = s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '');
-	const clean = (x: string) => x.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-	return clean(plain.replace(/[([][^)\]]*[)\]]/g, ' ')) || clean(plain);
+export { normalize };
+
+interface Row { id: number; path?: string; title: string; artist: string | null; album: string | null; duration: number | null }
+
+/** How sure it is that a file with a generic title is from a movie: 0 is no. `own` is a file that was downloaded for it. */
+export function genericScore(t: { title: string; album: string | null }, movie: string, own = false): number {
+	if (namesMovie(`${t.title} / ${t.album ?? ''}`, movie)) return own ? 5 : 4;
+	return own && !claimsMovie(t.title, t.album) ? 3 : 0;
 }
 
-interface Row { id: number; title: string; artist: string | null; album: string | null; duration: number | null }
-
 /**
- * Link wanted songs to files that have arrived. The title must match, and so must the
- * length; short or generic titles ("Main Title") would otherwise match the wrong film.
+ * Link wanted songs to files that have arrived. The title must match, and so must the length if it's known.
+ * Generic titles ("Main Title") must also name the movie, or be in `files`: what was downloaded for each request.
+ * For other songs, `files` allows for a title that's written differently.
  */
-export function matchWanted(db: DB): { title: string; movie: string }[] {
+export function matchWanted(db: DB, files = new Map<number, string>()): { title: string; movie: string }[] {
+	// A later download can take the place of a file with the same name. Then the earlier request is open again.
+	const arrived = db.prepare(`SELECT w.id, w.title, m.title AS movie, t.title AS track, t.album FROM wanted w JOIN movies m ON m.id = w.movie_id JOIN tracks t ON t.id = w.track_id
+		WHERE t.path NOT LIKE '%Zimmerdle uploads/%' AND NOT EXISTS (SELECT 1 FROM clips WHERE track_id = t.id)`).all() as { id: number; title: string; movie: string; track: string; album: string | null }[];
+	for (const w of arrived)
+		if (isGeneric(w.title) && claimsMovie(w.track, w.album) && !namesMovie(`${w.track} / ${w.album ?? ''}`, w.movie))
+			db.prepare('UPDATE wanted SET track_id = NULL WHERE id = ?').run(w.id);
+
 	const wanted = db
 		.prepare(
-			`SELECT w.id, w.title, w.artist, w.album, w.duration, m.title AS movie FROM wanted w
+			`SELECT w.id, w.title, w.artist, w.album, w.duration, w.movie_id, m.title AS movie FROM wanted w
 			 JOIN movies m ON m.id = w.movie_id WHERE w.track_id IS NULL`
 		)
-		.all() as (Row & { movie: string })[];
+		.all() as (Row & { movie: string; movie_id: number })[];
 	if (!wanted.length) return [];
-	const byTitle = new Map<string, Row[]>();
-	for (const t of db.prepare('SELECT id, title, artist, album, duration FROM tracks WHERE missing = 0').all() as Row[]) {
-		const key = normalize(t.title);
-		byTitle.set(key, [...(byTitle.get(key) ?? []), t]);
-	}
+	const tracks = db.prepare('SELECT id, path, title, artist, album, duration FROM tracks WHERE missing = 0').all() as (Row & { path: string })[];
+	const byTitle = Map.groupBy(tracks, (t) => (isGeneric(t.title) ? baseTitle(t.title) : normalize(t.title)));
 	const link = db.prepare('UPDATE wanted SET track_id = ? WHERE id = ?');
+	const taken = db.prepare('SELECT 1 FROM wanted WHERE track_id = ? AND movie_id <> ?');
 	// A song requested for several movies is right for all of them. The first one stays its main movie.
 	const share = db.prepare(`INSERT OR IGNORE INTO track_movies (track_id, movie_id)
 		SELECT track_id, movie_id FROM wanted WHERE track_id = @id AND movie_id <> (SELECT movie_id FROM wanted WHERE track_id = @id ORDER BY id LIMIT 1)`);
 	const matched: { title: string; movie: string }[] = [];
 	for (const w of wanted) {
-		const best = (byTitle.get(normalize(w.title)) ?? [])
+		const generic = isGeneric(w.title);
+		const file = files.get(w.id);
+		const got = file ? tracks.find((t) => t.path === file || t.path.endsWith(`/${file}`)) : undefined;
+		// A file that's only called "Main Title" could still be another movie's.
+		const fits = (t: Row) => shareArtist(t.artist, w.artist) && looksLike(t, w.title)
+			&& (!isGeneric(t.title) || !!genericScore(t, w.movie, true)) && !(isGeneric(t.title) && taken.get(t.id, w.movie_id));
+		const own = got && (generic || fits(got)) ? got : undefined;
+		const named = byTitle.get(generic ? baseTitle(w.title) : normalize(w.title)) ?? [];
+		const best = [...new Set(own ? [own, ...named] : named)]
 			.map((t) => {
 				const album = normalize(t.album ?? '');
 				const sameAlbum = !!album && (` ${album} `.includes(` ${normalize(w.movie)} `) || album === normalize(w.album ?? ''));
 				const sameArtist = shareArtist(t.artist, w.artist);
-				const off = w.duration === null ? 0 : Math.abs(t.duration! - w.duration);
-				return { t, off, score: Number(sameAlbum) * 2 + Number(sameArtist) };
+				const off = w.duration === null || t === own ? 0 : Math.abs(t.duration! - w.duration);
+				let score = Number(sameAlbum) * 2 + Number(sameArtist);
+				if (generic) {
+					const sure = genericScore(t, w.movie, t === own);
+					// Without a name to go by, the right length and artist will do, as long as no other movie has it.
+					const likely = w.duration !== null && score > 0 && !claimsMovie(t.title, t.album);
+					score = sure >= 4 || ((sure || likely || sameAlbum) && !taken.get(t.id, w.movie_id)) ? sure * 4 + score : 0;
+				}
+				return { t, off, score };
 			})
 			.filter((c) => c.score > 0 && c.off <= 4)
 			.sort((a, b) => b.score - a.score || a.off - b.off)[0];

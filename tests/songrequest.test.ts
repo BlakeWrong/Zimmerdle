@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { downloadState, downloadStates, requestLine, requestSongs } from '../src/lib/server/songrequest';
+import { downloadedFiles, downloadState, downloadStates, requestLine, requestSongs } from '../src/lib/server/songrequest';
 
 const song = { title: 'Cornfield Chase', artist: 'Hans Zimmer', movie: 'Interstellar' };
 const reply = (body: unknown, status = 200) => {
@@ -59,4 +59,18 @@ it('looks up each song by its place in the batch, and skips batches it cannot re
 		{ id: 7, import_id: 'a', import_line: 1 }, { id: 8, import_id: 'a', import_line: 0 }, { id: 9, import_id: 'gone', import_line: 0 }
 	]);
 	expect(states).toEqual({ 7: { state: 'downloading', error: null }, 8: { state: 'searching', error: null } });
+});
+it('adds the movie to titles many movies share', () => {
+	const by = (title: string, movie = 'Jaws') => requestLine({ title, artist: 'John Williams', movie });
+	expect(by('Main Title')).toBe('John Williams - Main Title from Jaws');
+	expect(by('Main Title (Theme from Jaws)')).toBe('John Williams - Main Title from Jaws');
+	expect(by('Theme from Jaws')).toBe('John Williams - Theme from Jaws');
+	expect(by('End Credits', 'Spider-Man: Homecoming')).toBe('John Williams - End Credits from Spider-Man: Homecoming');
+	expect(by('Main Street')).toBe('John Williams - Main Street');
+});
+it('knows which file each request was saved as', async () => {
+	vi.stubEnv('SONG_REQUEST_URL', 'https://songs.test');
+	const done = (id: string, error: string | null = null) => ({ id, status: 'completed', error, completed_at: null, final_path: `/music/Singles/${id}.flac` });
+	vi.stubGlobal('fetch', vi.fn(async (url: URL) => Response.json(url.pathname === '/api/jobs' ? { jobs: [done('b'), done('a'), done('c', 'Already exists: x')] } : { tracks: ['a', 'b', 'c'].map((job_id) => ({ status: 'completed', error: null, job_id })) })));
+	expect([...(await downloadedFiles([0, 1, 2].map((n) => ({ id: n + 10, title: 'Main Title', import_id: 'i', import_line: n }))))]).toEqual([[10, 'Singles/a.flac'], [11, 'Singles/b.flac']]);
 });

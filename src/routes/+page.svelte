@@ -142,7 +142,7 @@
 
 <svelte:head>
 	<title>Zimmerdle</title>
-	<meta name="description" content="Guess the movie from its music in as few tries as possible." />
+	<meta name="description" content="A daily movie music game. Hear a clip from a score or soundtrack and guess which movie it’s from." />
 </svelte:head>
 
 {#snippet credit()}Movie data and posters from <a href="https://www.themoviedb.org">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.{/snippet}
@@ -243,7 +243,10 @@
 	{:else if modal === 'about'}
 		<Modal title="About Zimmerdle" onclose={closeModal}>
 			<div class="about">
-				<p>Zimmerdle is a daily guessing game for movie music. There’s one new clip a day, and everyone gets the same one.</p>
+				<p>Zimmerdle is a daily movie music game. You hear a short clip of a song, and you guess which movie it’s from.</p>
+				<p>It could be part of the score, the music written for the movie. Or it could be a song from the soundtrack, like an old hit that plays in a big scene.</p>
+				<p>Some songs have been in more than one movie. When that happens, any of them is a right answer.</p>
+				<p>There’s one new song a day, and everyone gets the same one.</p>
 				<p>It’s inspired by Heardle, the daily song game.</p>
 				<p>Your stats are saved in this browser only.</p>
 				<p class="credit dim">{@render credit()}</p>

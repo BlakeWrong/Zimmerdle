@@ -46,3 +46,25 @@ it('lists a recording once, however many albums it is on', () => {
 	const songs = [song('Daylight', 'Max', 371, 'A'), song('Daylight', 'Max', 371.4, 'B'), song('Daylight', 'Max', 396, 'C'), song('Daylight', 'Anna', 371, 'D')];
 	expect(withoutCopies(songs).map((s) => s.album)).toEqual(['A', 'C', 'D']);
 });
+it('accepts the file downloaded for a song when only its title is written differently', () => {
+	const cases: [string, string, string, string, string | null, number, boolean][] = [
+		['James Bond Theme', 'John Barry', 'The James Bond Theme', 'John Barry', 'Singles', 121, true],
+		['The Godfather Waltz (Main Title)', 'Nino Rota', 'Main Title', 'Nino Rota', 'Singles', 185, true],
+		['Halloween Theme (Main Title)', 'John Carpenter', 'Halloween Theme / Main Title', 'John Carpenter', 'Halloween', 175, true],
+		['The Murder', 'Bernard Herrmann', 'The Murder from "Psycho"', 'Bernard Herrmann', 'Psycho (The Complete Original Motion Picture Score)', 63, true],
+		['How Far I’ll Go', 'Auli’i Cravalho', 'How Far I\'ll Go (Moana OST) by Auli\'i Cravalho (cover by) Just No One', 'Just No One', null, 77, false],
+		['Also sprach Zarathustra', 'Richard Strauss', 'Also sprach Zarathustra – Herbert von Karajan, 1974', 'Richard Strauss', null, 2110, false],
+		['Time Warp', 'Richard O’Brien', 'The Time Warp', 'Richard O’Brien & Little Nell', 'The Rocky Horror Picture Show (karaoke)', 199, false],
+		['The Ecstasy of Gold', 'Ennio Morricone', 'The Ecstasy Of Gold - Theremin  Voice', 'Ennio Morricone', 'Ennio Morricone Remixes', 168, false],
+		['Live and Let Die', 'Wings', 'Live and Let Die (Main Title)', 'Wings', 'Singles', 190, true],
+		['Circle of Life', 'Elton John', 'Hakuna Matata', 'Elton John', 'Singles', 190, false]
+	];
+	const files = new Map<number, string>();
+	const want = db.prepare("INSERT INTO wanted (movie_id, title, artist, album) VALUES (1, ?, ?, '')");
+	for (const [title, artist, got, by, album, seconds] of cases) {
+		const path = db.prepare('SELECT path FROM tracks WHERE id = ?').pluck().get(track(got, album as string, by, seconds)) as string;
+		files.set(Number(want.run(title, artist).lastInsertRowid), path);
+	}
+	matchWanted(db, files);
+	expect(linked().map((id) => id !== null)).toEqual(cases.map((c) => c[6]));
+});

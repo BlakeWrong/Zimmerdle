@@ -28,7 +28,7 @@ it('says what each row would do, and changes nothing', async () => {
 	arrive(1, 'Daylight', 'Ann & Max Richter');
 	db.exec("INSERT INTO movies (id, title) VALUES (1, 'Arrival'); INSERT INTO track_movies VALUES (1, 1); INSERT INTO wanted (movie_id, title, artist, album) VALUES (1, 'Asked', 'X', 'Some album')");
 	const items = await plan('Arrival,2016,Daylight,Max Richter\nHamnet,2025,Daylight,Max Richter\nArrival,2016,Asked,X\nJaws,1975,New,Y\nJaws,1975,new,Y\nNope,1,Song,Z\nJaws,1975,Main Title (Theme from Jaws),John Williams\nJaws,1975,Lonely,');
-	expect(items.map((i) => i.status)).toEqual(['library', 'link', 'requested', 'new', 'repeat', 'no-movie', 'generic', 'incomplete']);
+	expect(items.map((i) => i.status)).toEqual(['library', 'link', 'requested', 'new', 'repeat', 'no-movie', 'new', 'incomplete']);
 	expect(db.prepare('SELECT COUNT(*) FROM wanted').pluck().get()).toBe(1);
 });
 it('downloads a song in two movies once, and both are right when it arrives', async () => {
@@ -48,4 +48,23 @@ it('looks again by year when the right movie isn’t among the first results, an
 	expect((await finder('drive', 2011))?.id).toBe(9);
 	expect(asked).toEqual([undefined, 2011]);
 	expect(await movieFinder('k', async () => [film(8, 'Drive', 1997)])('Drive', 2011)).toBeUndefined();
+});
+it('keeps each movie’s "Main Title" apart', async () => {
+	const add = (id: number, title: string, album: string | null) => db.prepare("INSERT INTO tracks (id, path, title, artist, album, duration, mtime) VALUES (?, ?, ?, 'John Williams', ?, 100, 0)").run(id, `S/${id}.flac`, title, album);
+	add(1, 'Main Title (From "Hamnet")', null);
+	const rows = 'Jaws,1975,Main Title,John Williams\nArrival,2016,Main Title,John Williams\nHamnet,2025,Main Title,John Williams';
+	const items = await plan(rows);
+	expect(items.map((i) => i.status)).toEqual(['new', 'new', 'link']);
+	const { download, copies } = saveImport(db, items);
+	expect([download.length, copies]).toEqual([2, []]); // one download each, not shared
+	const [jaws, arrival] = download.map((d) => d.id);
+	add(2, 'Main Title', 'Best of John Williams');
+	expect(matchWanted(db)).toEqual([]); // could be anyone's
+	add(3, "Main Title From 'Jaws'", null);
+	expect(matchWanted(db, new Map([[arrival, 'S/3.flac']])).map((m) => m.movie)).toEqual(['Jaws']); // downloaded for Arrival, but says Jaws
+	expect(matchWanted(db, new Map([[arrival, 'S/2.flac']])).map((m) => m.movie)).toEqual(['Arrival']);
+	expect(db.prepare('SELECT id, track_id FROM wanted ORDER BY id').all()).toEqual([{ id: jaws, track_id: 3 }, { id: arrival, track_id: 2 }]);
+	db.exec("UPDATE tracks SET title = 'Main Title (From \"Superman\")' WHERE id = 3"); // replaced by a later download
+	matchWanted(db);
+	expect(db.prepare('SELECT track_id FROM wanted WHERE id = ?').pluck().get(jaws)).toBeNull();
 });

@@ -1,3 +1,5 @@
+import { isGeneric, withMovie } from '../titles';
+
 export interface SongRequest { title: string; artist: string | null; movie: string }
 
 /** One "Artist - Title" line, the only form Music Grabber accepts. It ignores lines over 200 characters. */
@@ -5,7 +7,8 @@ export function requestLine({ title, artist, movie }: SongRequest): string {
 	// It splits on the first spaced dash, so the artist can't contain one.
 	const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 	const by = tidy((artist || movie).replace(/\s[-–—]\s/g, ' '));
-	const song = tidy(title).slice(0, 120);
+	// Many movies have a "Main Title", so say which one.
+	const song = tidy(isGeneric(title) ? withMovie(title, movie) : title).slice(0, 120);
 	return `${by.slice(0, 197 - song.length).trim()} - ${song}`;
 }
 
@@ -38,7 +41,7 @@ export async function requestSongs(songs: SongRequest[]): Promise<string | null 
 export type DownloadState = 'searching' | 'queued' | 'downloading' | 'downloaded' | 'unmatched' | 'review' | 'failed' | 'cancelled';
 export interface Download { state: DownloadState; error: string | null }
 export interface Track { status: string; error: string | null; job_id: string | null }
-export interface Job { id: string; status: string; error: string | null; completed_at: string | null }
+export interface Job { id: string; status: string; error: string | null; completed_at: string | null; final_path?: string | null }
 
 /** A downloaded song is normally matched within two minutes. After this long, it won't be. */
 const MATCH_MS = 3 * 60_000;
@@ -78,4 +81,27 @@ export async function downloadStates(songs: { id: number; import_id: string; imp
 		} catch { /* asked again in a few seconds */ }
 	}));
 	return states;
+}
+
+/** The file each finished download was saved as, by request id, relative to the music folder. */
+export async function downloadedFiles(songs: { id: number; title: string; import_id: string; import_line: number }[]): Promise<Map<number, string>> {
+	const files = new Map<number, string>();
+	if (!process.env.SONG_REQUEST_URL) return files;
+	await Promise.all([...new Set(songs.map((s) => s.import_id))].map(async (batch) => {
+		const id = encodeURIComponent(batch);
+		try {
+			const [{ tracks }, { jobs }] = await Promise.all([
+				grabber<{ tracks: Track[] }>(`/api/bulk-import/${id}/status`),
+				grabber<{ jobs: Job[] }>(`/api/jobs?import_id=${id}`)
+			]);
+			for (const s of songs) {
+				if (s.import_id !== batch) continue;
+				const job = jobs.find((j) => j.id === tracks[s.import_line]?.job_id);
+				// "Already exists" means it found an older file by that name. A generic one may be another movie's.
+				if (job?.status.startsWith('completed') && job.final_path && !(isGeneric(s.title) && job.error?.startsWith('Already exists')))
+					files.set(s.id, job.final_path.replace(/^\/music\//, ''));
+			}
+		} catch { /* asked again in a minute */ }
+	}));
+	return files;
 }
