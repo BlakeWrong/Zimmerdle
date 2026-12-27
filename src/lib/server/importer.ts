@@ -26,7 +26,7 @@ export async function importFresh(): Promise<Result> {
 export async function notify(title: string, songs: { title: string; movie: string; url?: string | null }[]) {
 	const url = process.env.NTFY_URL;
 	if (!url) return;
-	const body = songs.map((s) => `${s.title} (${s.movie})${s.url ? ` ${s.url}` : ''}`).join('\n');
+	const body = songs.slice(0, 20).map((s) => `${s.title} (${s.movie})${s.url ? ` ${s.url}` : ''}`).join('\n') + (songs.length > 20 ? `\nand ${songs.length - 20} more` : '');
 	await fetch(url, { method: 'POST', headers: { Title: `Zimmerdle: ${title}` }, body, signal: AbortSignal.timeout(8000) })
 		.catch((e) => console.error('ntfy failed:', e.message));
 }

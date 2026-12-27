@@ -3,11 +3,12 @@
 	import type { Movie } from '#lib/server/movies.ts';
 	import type { Download, DownloadState } from '#lib/server/songrequest.ts';
 	import { duration } from './clips.ts';
+	import ImportList from './ImportList.svelte';
 	import Poster from './Poster.svelte';
 	import RequestForm from './RequestForm.svelte';
 	import type { PageData } from './$types';
 
-	let { data, seed, busy, onadded, onlink, onupload, onscan, onremove, onclip }: {
+	let { data, seed, busy, onadded, onlink, onupload, onscan, onremove, onclip, onimported }: {
 		data: PageData; seed: { text: string }; busy: boolean;
 		onadded: (count: number, downloading: boolean | null) => void;
 		onlink: (trackId: number, movie: Movie, done: string) => Promise<void>;
@@ -15,6 +16,7 @@
 		onscan: () => void;
 		onremove: (id: number, title: string) => void;
 		onclip: (trackId: number) => void;
+		onimported: (text: string, bad: boolean) => Promise<void>;
 	} = $props();
 
 	const AUDIO = 'audio/*,.flac,.m4a,.opus';
@@ -24,6 +26,7 @@
 	};
 	let downloads = $state.raw<Record<number, Download>>({});
 	let now = $state(Date.now());
+	let importing = $state(false);
 	let removing = $state<number | null>(null);
 
 	async function check() {
@@ -51,9 +54,12 @@
 <div class="page">
 	<div class="head">
 		<h1>Requests</h1>
+		<button class="b" aria-expanded={importing} onclick={() => (importing = !importing)}>Import a list</button>
 		<label class="b file">Upload files<input type="file" multiple accept={AUDIO} disabled={busy} onchange={(e) => { onupload(e.currentTarget.files); e.currentTarget.value = ''; }} /></label>
 		<button class="b" disabled={busy} onclick={onscan}>Scan music folder</button>
 	</div>
+
+	{#if importing}<ImportList {busy} onimported={async (text, bad) => { importing = false; await onimported(text, bad); void check(); }} />{/if}
 
 	<RequestForm {data} {seed} {busy} {onadded} {onlink} />
 

@@ -1,7 +1,8 @@
+import { shareArtist } from '../artists';
 import type { DB } from './db';
 
 export interface AlbumResult { id: number; name: string; artist: string; tracks: number }
-export interface SongResult { title: string; artist: string; album: string; duration: number; url: string | null }
+export interface SongResult { title: string; artist: string; album: string; /** Null when the version isn't known. */ duration: number | null; url: string | null }
 
 /** Lowercase, and drop accents, punctuation and bracketed extras like "(From ...)". */
 export function normalize(s: string): string {
@@ -30,13 +31,16 @@ export function matchWanted(db: DB): { title: string; movie: string }[] {
 		byTitle.set(key, [...(byTitle.get(key) ?? []), t]);
 	}
 	const link = db.prepare('UPDATE wanted SET track_id = ? WHERE id = ?');
+	// A song requested for several movies is right for all of them. The first one stays its main movie.
+	const share = db.prepare(`INSERT OR IGNORE INTO track_movies (track_id, movie_id)
+		SELECT track_id, movie_id FROM wanted WHERE track_id = @id AND movie_id <> (SELECT movie_id FROM wanted WHERE track_id = @id ORDER BY id LIMIT 1)`);
 	const matched: { title: string; movie: string }[] = [];
 	for (const w of wanted) {
 		const best = (byTitle.get(normalize(w.title)) ?? [])
 			.map((t) => {
 				const album = normalize(t.album ?? '');
 				const sameAlbum = !!album && (` ${album} `.includes(` ${normalize(w.movie)} `) || album === normalize(w.album ?? ''));
-				const sameArtist = !!t.artist && !!w.artist && normalize(t.artist) === normalize(w.artist);
+				const sameArtist = shareArtist(t.artist, w.artist);
 				const off = w.duration === null ? 0 : Math.abs(t.duration! - w.duration);
 				return { t, off, score: Number(sameAlbum) * 2 + Number(sameArtist) };
 			})
@@ -44,6 +48,7 @@ export function matchWanted(db: DB): { title: string; movie: string }[] {
 			.sort((a, b) => b.score - a.score || a.off - b.off)[0];
 		if (!best) continue;
 		link.run(best.t.id, w.id);
+		share.run({ id: best.t.id });
 		matched.push({ title: w.title, movie: w.movie });
 	}
 	return matched;
@@ -65,8 +70,17 @@ export async function searchAlbums(movie: string): Promise<AlbumResult[]> {
 		.slice(0, 12);
 }
 
-export async function albumSongs(id: number): Promise<SongResult[]> {
-	return (await itunes('lookup', { id: String(id), entity: 'song', limit: '200' }))
+const toSongs = (results: Record<string, any>[]): SongResult[] =>
+	results
 		.filter((r) => r.wrapperType === 'track' && r.kind === 'song')
 		.map((r) => ({ title: r.trackName, artist: r.artistName, album: r.collectionName, duration: r.trackTimeMillis / 1000, url: r.trackViewUrl ?? null }));
+
+export const albumSongs = async (id: number) => toSongs(await itunes('lookup', { id: String(id), entity: 'song', limit: '200' }));
+
+/** Any song, for ones a movie uses that aren't on its album. */
+export async function searchSongs(query: string): Promise<SongResult[]> {
+	return withoutCopies(toSongs(await itunes('search', { media: 'music', entity: 'song', limit: '60', term: query }))).slice(0, 30);
 }
+/** The same recording comes back once for every album it's on; keep the first. */
+export const withoutCopies = (songs: SongResult[]) =>
+	songs.filter((s, i) => songs.findIndex((o) => normalize(o.title) === normalize(s.title) && normalize(o.artist) === normalize(s.artist) && Math.abs((o.duration ?? 0) - (s.duration ?? 0)) <= 2) === i);

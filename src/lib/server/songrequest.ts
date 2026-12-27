@@ -14,7 +14,7 @@ async function grabber<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const res = await fetch(new URL(path, base), {
 		...init,
 		headers: { 'content-type': 'application/json', ...(key ? { 'x-api-key': key } : {}) },
-		signal: AbortSignal.timeout(8000)
+		signal: AbortSignal.timeout(init.method === 'POST' ? 60_000 : 8000)
 	});
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	return res.json() as Promise<T>;

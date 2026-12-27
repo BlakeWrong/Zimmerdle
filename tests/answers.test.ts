@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { addMovie, checkGuess, makeMain } from '../src/lib/server/answers';
-import { albumsWith, articleMovies, bestMatch, mergeLeads, placementsOf, soundtracksWith } from '../src/lib/server/appearances';
+import { albumsWith, articleMovies, bestMatch, filmSongs, mergeLeads, placementsOf, soundtracksWith } from '../src/lib/server/appearances';
+import { shareArtist } from '../src/lib/artists';
 import { openDb, type DB } from '../src/lib/server/db';
 import { clipForDate, setSchedule } from '../src/lib/server/schedule';
 
@@ -54,7 +55,7 @@ it('makes another movie the main one on every clip, keeping the old ones right',
 });
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const release = (title: string, date?: string, types = ['Soundtrack']) => ({ title, date, 'release-group': { title, 'secondary-types': types } });
+const release = (title: string, date?: string, types = ['Soundtrack']) => ({ title, date, 'release-group': { id: 'g1', title, 'secondary-types': types } });
 it('reads movie names off soundtrack albums, retrying when busy', async () => {
 	const urls: string[] = [];
 	const answers = [reply({}, 503), reply({ recordings: [
@@ -62,9 +63,9 @@ it('reads movie names off soundtrack albums, retrying when busy', async () => {
 		{ releases: [release('Hamnet: Original Motion Picture Soundtrack', '2026-01-01'), release('Hamnet', '2025')] }
 	] })];
 	const found = await soundtracksWith('On "the" Day (Remastered)', 'Max Richter & Friends', (async (u: URL) => { urls.push(u.searchParams.get('query')!); return answers.shift(); }) as unknown as typeof fetch, 0);
-	expect(found).toEqual([{ name: 'Shutter Island', year: null, why: 'On Shutter Island: Music From the Motion Picture' }, { name: 'Hamnet', year: 2025, why: 'On Hamnet: Original Motion Picture Soundtrack' }]);
+	expect(found).toEqual([{ name: 'Shutter Island', year: null, why: { text: 'On the album Shutter Island: Music From the Motion Picture', url: 'https://musicbrainz.org/release-group/g1' } }, { name: 'Hamnet', year: 2025, why: { text: 'On the album Hamnet: Original Motion Picture Soundtrack', url: 'https://musicbrainz.org/release-group/g1' } }]);
 	expect(urls).toHaveLength(2);
-	expect(urls[0]).toBe('recording:"On  the  Day" AND artist:"Max Richter" AND secondarytype:soundtrack');
+	expect(urls[0]).toBe('recording:"On  the  Day" AND artist:("Max Richter & Friends" OR "Max Richter" OR "Friends") AND secondarytype:soundtrack');
 });
 it('picks the movie from around the album’s year', () => {
 	const m = (id: number, title: string, year: number | null) => ({ id, title, year, poster_path: null });
@@ -108,11 +109,51 @@ it('reads films linked in the text of the right article', async () => {
 	expect([urls[1].searchParams.get('titles'), urls[2].searchParams.get('gplcontinue')]).toEqual(['Nightcall (song)', 'x']);
 	expect(await articleMovies('Nightcall', 'Kavinsky', (async () => reply({ query: { pages: [page('Nightcall (song)', 'By someone else')] } })) as unknown as typeof fetch)).toEqual([]);
 });
+const why = (text: string) => ({ text, url: null });
 it('names one album per movie', () => {
-	expect(mergeLeads([{ name: 'Up', year: 2009, why: 'On Up (Score)' }, { name: 'Up', year: null, why: 'On Up: Music' }, { name: 'Up', year: 2009, why: 'Listed' }])[0].why).toEqual(['On Up (Score)', 'Listed']);
+	expect(mergeLeads([{ name: 'Up', year: 2009, why: why('On Up (Score)') }, { name: 'Up', year: null, why: why('On Up: Music') }, { name: 'Up', year: 2009, why: why('Listed') }])[0].why).toEqual([why('On Up (Score)'), why('Listed')]);
 });
 it('joins what several sources say about one movie', () => {
-	expect(mergeLeads([{ name: 'Hamnet', year: null, why: 'a' }, { name: 'Up', year: 2009, why: 'a' }, { name: 'hamnet', year: 2025, why: 'b' }, { name: 'Up', year: 1984, why: 'b' }])).toEqual([
-		{ name: 'Up', year: 2009, why: ['a'] }, { name: 'hamnet', year: 2025, why: ['b', 'a'] }, { name: 'Up', year: 1984, why: ['b'] }
+	expect(mergeLeads([{ name: 'Hamnet', year: null, why: why('a') }, { name: 'Up', year: 2009, why: why('a') }, { name: 'hamnet', year: 2025, why: why('b') }, { name: 'Up', year: 1984, why: why('b') }])).toEqual([
+		{ name: 'Up', year: 2009, why: [why('a')] }, { name: 'hamnet', year: 2025, why: [why('b'), why('a')] }, { name: 'Up', year: 1984, why: [why('b')] }
 	]);
+});
+it('finds the songs a film uses from their own articles', async () => {
+	const page = (title: string, content: string, description: string) => ({ title, description, revisions: [{ slots: { main: { content } } }] });
+	const answers = [
+		{ query: { pages: [{ title: 'Arrival (soundtrack)', index: 1, description: '2016 film score' }, { title: 'Arrival (film)', index: 2, description: '2016 American film' }] } },
+		{ query: { pages: [{ title: 'Daylight', description: '2004 composition by Max' }, { title: 'Amy Adams', description: 'American actress' }, { title: 'Video Song', description: '2017 single by B' }] } },
+		{ query: { pages: [
+			page('Daylight (Max song)', "{{Infobox song\n| name = Daylight\n| artist = {{hlist|[[Max Richter|Max]]|[[Ann]]}}\n}}\nIt is slow. The piece opens ''[[Arrival (film)|Arrival]]'' (2016).<ref>x. Y</ref> It won.", '2004 composition by Max'),
+			page('Video Song', '| artist = B\nThe music video copies [[Arrival (film)]].', '2017 single by B')
+		] } }
+	];
+	const urls: URL[] = [];
+	const found = await filmSongs('Arrival', 2016, (async (u: string) => { urls.push(new URL(u)); return reply(answers.shift()); }) as unknown as typeof fetch);
+	expect(found).toEqual([{ title: 'Daylight', artist: 'Max, Ann', album: '', duration: null, url: null, context: 'The piece opens Arrival (2016).', source: 'https://en.wikipedia.org/wiki/Daylight_(Max_song)#:~:text=Arrival' }]);
+	expect(urls[2].searchParams.get('titles')).toBe('Daylight|Video Song');
+	expect(await filmSongs('Arrival', 1996, (async () => reply({ query: { pages: [{ title: 'Arrival (film)', description: '2016 American film' }] } })) as unknown as typeof fetch)).toEqual([]);
+});
+it('finds a song whose best-known artist is buried in the credit', async () => {
+	const credit = 'Natalia Bonner & Louisa Fuller & John Metcalfe & Max Richter & Philip Sheppard & Chris Worsey';
+	const asked: string[] = [];
+	const itunes = (async (u: string) => { asked.push(new URL(u).searchParams.get('term')!); return reply({ results: [{ trackName: 'On the Nature of Daylight', artistName: 'Max Richter Orchestra & Lorenz Dangel', collectionName: 'Hamnet (Original Motion Picture Soundtrack)' }] }); }) as unknown as typeof fetch;
+	expect((await albumsWith('On the Nature of Daylight', credit, itunes)).map((l) => l.name)).toEqual(['Hamnet']);
+	expect(asked).toContain('On the Nature of Daylight');
+	const answers = [
+		{ query: { pages: [{ title: 'On the Nature of Daylight', revisions: [{ slots: { main: { content: 'By [[Max Richter]], in [[Arrival (film)|Arrival]].' } } }] }] } },
+		{ query: { pages: [{ title: 'Arrival (film)', description: '2016 American film' }] } }
+	];
+	expect((await articleMovies('On the Nature of Daylight', credit, (async () => reply(answers.shift())) as unknown as typeof fetch))).toEqual([
+		{ name: 'Arrival', year: 2016, why: { text: 'In the song’s Wikipedia article', url: 'https://en.wikipedia.org/wiki/On_the_Nature_of_Daylight#:~:text=Arrival', quote: 'By Max Richter, in Arrival.' } }
+	]);
+});
+it('compares credits by everyone in them', () => {
+	expect(shareArtist('Natalia Bonner & Max Richter', 'Max Richter')).toBe(true);
+	expect(shareArtist('Simon & Garfunkel', 'Simon & Garfunkel')).toBe(true);
+	expect(shareArtist('the Shangri-Las', 'Shangri-Las')).toBe(true);
+	expect(shareArtist('Kavinsky featuring Lovefoxxx', 'Kavinsky & Lovefoxxx')).toBe(true);
+	expect(shareArtist('Max', 'Maxwell')).toBe(false);
+	expect(shareArtist('Various Artists', 'Various Artists')).toBe(false);
+	expect(shareArtist(null, null)).toBe(false);
 });

@@ -23,9 +23,9 @@ export function saveMovie(db: DB, m: Movie) {
 	).run({ id: m.id, title: m.title, year: m.year ?? null, poster_path: m.poster_path ?? null });
 }
 
-export async function searchMovies(query: string, apiKey: string, fetcher = fetch): Promise<Movie[]> {
+export async function searchMovies(query: string, apiKey: string, fetcher = fetch, year?: number): Promise<Movie[]> {
 	const url = new URL('https://api.themoviedb.org/3/search/movie');
-	url.search = new URLSearchParams({ query, include_adult: 'false', api_key: apiKey }).toString();
+	url.search = new URLSearchParams({ query, include_adult: 'false', api_key: apiKey, ...(year ? { year: String(year) } : {}) }).toString();
 	const res = await fetcher(url, { signal: AbortSignal.timeout(8000) });
 	if (!res.ok) throw new Error(`TMDB search failed (${res.status})`);
 	const { results } = (await res.json()) as {

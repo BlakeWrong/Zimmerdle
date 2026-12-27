@@ -1,3 +1,4 @@
+import { shareArtist } from '#lib/artists.ts';
 import type { Movie } from '#lib/server/movies.ts';
 
 export interface AdminClip {
@@ -65,13 +66,9 @@ export const foundBy = (text: string, also: Movie[], query: string) =>
 	hasWords(text, query) ? undefined : also.find((m) => hasWords(m.title, query))?.title;
 
 const words = (s: string) => plain(s).replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** Whether two songs are the same one, going by title and lead artist. */
-export function sameSong(a: { title: string; artist: string | null }, b: { title: string; artist: string | null }): boolean {
-	const lead = (s: string | null) => words((s ?? '').split(/[;,&/]|\bfeat\b/i)[0]);
-	const [x, y] = [lead(a.artist), lead(b.artist)];
-	// One credit may be a longer form of the other: "Max Richter", "Max Richter Orchestra"
-	return words(a.title) === words(b.title) && !!x && !!y && (`${x} `.startsWith(`${y} `) || `${y} `.startsWith(`${x} `));
-}
+/** Whether two songs are the same one: the same title, by at least one of the same people. */
+export const sameSong = (a: { title: string; artist: string | null }, b: { title: string; artist: string | null }) =>
+	words(a.title) === words(b.title) && shareArtist(a.artist, b.artist);
 
 /** When a clip is next on, or was last on. */
 export function usage(c: AdminClip, schedule: Scheduled, today: string): string {

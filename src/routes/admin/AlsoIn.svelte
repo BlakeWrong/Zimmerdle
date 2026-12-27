@@ -96,7 +96,7 @@
 				{#each fresh as m (m.id)}
 					<div class="row-item">
 						<Poster path={m.poster_path} />
-						<div class="grow"><strong>{m.title}</strong> <span class="dim">{m.year ?? ''}</span>{#each m.why as why (why)}<div class="small">{why}</div>{/each}</div>
+						<div class="grow"><strong>{m.title}</strong> <span class="dim">{m.year ?? ''}</span>{#each m.why as why (why.text)}<div class="small">{#if why.url}<a href={why.url} target="_blank" rel="noreferrer">{why.text}</a>{:else}{why.text}{/if}{#if why.quote}<div>“{why.quote}”</div>{/if}</div>{/each}</div>
 						<div class="buttons">
 							<button class="b" disabled={busy} aria-label="{m.title} isn’t right" onclick={() => reject(m)}>Not this one</button>
 							<button class="b go" disabled={busy} aria-label="Add {m.title}" onclick={() => onadd(m)}>Add</button>
@@ -104,7 +104,7 @@
 					</div>
 				{/each}
 			{:else}
-				<div class="text"><strong>{found.length ? 'That’s all of them' : 'No new movies found'}</strong><p class="dim">{partial ? 'Part of the lookup didn’t answer, so trying again later may find more. ' : ''}If you know another movie with this song, add it yourself.</p></div>
+				<div class="text"><strong>{found.length ? 'No more suggestions' : 'No new movies found'}</strong><p class="dim">{partial ? 'Part of the lookup didn’t answer, so trying again later may find more. ' : ''}If you know another movie with this song, add it yourself.</p></div>
 			{/if}
 		</div>
 	{/if}

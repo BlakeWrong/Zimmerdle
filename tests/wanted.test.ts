@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { openDb, type DB } from '../src/lib/server/db';
-import { matchWanted, normalize } from '../src/lib/server/wanted';
+import { matchWanted, normalize, withoutCopies } from '../src/lib/server/wanted';
 
 let db: DB;
 beforeEach(() => {
@@ -40,4 +40,9 @@ it('needs whole words for short movie names, and prefers the right album', () =>
 	const right = track('Theme', 'Up (Soundtrack)', 'Michael Giacchino', 102);
 	matchWanted(db);
 	expect(linked()).toEqual([right]);
+});
+it('lists a recording once, however many albums it is on', () => {
+	const song = (title: string, artist: string, duration: number, album: string) => ({ title, artist, album, duration, url: null });
+	const songs = [song('Daylight', 'Max', 371, 'A'), song('Daylight', 'Max', 371.4, 'B'), song('Daylight', 'Max', 396, 'C'), song('Daylight', 'Anna', 371, 'D')];
+	expect(withoutCopies(songs).map((s) => s.album)).toEqual(['A', 'C', 'D']);
 });

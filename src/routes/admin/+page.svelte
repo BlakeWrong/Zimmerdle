@@ -147,7 +147,7 @@
 
 	<main>
 		{#if screen === 'requests'}
-			<Requests {data} {seed} {busy} onadded={added} onlink={link} onupload={upload} onscan={scan} onclip={(id) => openSong(id)}
+			<Requests {data} {seed} {busy} onadded={added} onlink={link} onupload={upload} onscan={scan} onimported={async (text, bad) => { await invalidateAll(); say(text, bad); }} onclip={(id) => openSong(id)}
 				onremove={async (id, title) => { if (await send('DELETE', '/admin/api/wanted', { id })) say(`Removed the request for ${title}.`); }} />
 		{:else if song}
 			{#key song.id}
