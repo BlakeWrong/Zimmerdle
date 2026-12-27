@@ -5,8 +5,9 @@
 	import { page } from '$app/state';
 	import VolumeSlider from '#lib/VolumeSlider.svelte';
 	import { followVolume } from '#lib/volume.svelte.ts';
-	import { hasWords, weekdayDate, type AdminClip, type ScheduleView } from './clips.ts';
+	import { foundBy, matches, weekdayDate, type AdminClip, type ScheduleView } from './clips.ts';
 	import { player } from './player.svelte.ts';
+	import type { Movie } from '#lib/server/movies.ts';
 	import Requests from './Requests.svelte';
 	import Schedule from './Schedule.svelte';
 	import SongPage from './SongPage.svelte';
@@ -25,7 +26,11 @@
 
 	let find = $state('');
 	let findBox: HTMLDivElement;
-	const found = $derived(find.trim() ? data.tracks.filter((t) => hasWords(`${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.movie?.title ?? ''}`, find)).slice(0, 6) : []);
+	const found = $derived.by(() => {
+		if (!find.trim()) return [];
+		const text = (t: (typeof data.tracks)[number]) => `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.movie?.title ?? ''}`;
+		return data.tracks.filter((t) => matches(text(t), t.also, find)).slice(0, 6).map((t) => ({ t, via: foundBy(text(t), t.also, find) }));
+	});
 	let seed = $state.raw({ text: '' });
 	const ready = $derived(data.requests.filter((r) => r.track_id !== null).length);
 
@@ -72,6 +77,10 @@
 		[schedule.day, schedule.query] = [day, ''];
 		await open();
 		say(`Clip saved. It plays ${weekdayDate(day)}.`);
+	}
+	/** Makes one more movie a right answer for a song. */
+	async function link(trackId: number, movie: Movie, done: string) {
+		if (await send('POST', '/admin/api/also', { trackId, movie })) say(done);
 	}
 	async function added(count: number, downloading: boolean | null) {
 		schedule.query = '';
@@ -122,11 +131,11 @@
 			</nav>
 			<div class="find" bind:this={findBox}>
 				<input class="f" type="search" aria-label="Find a song and its clips" placeholder="Find a song and its clips" autocomplete="off" bind:value={find}
-					onkeydown={(e) => { if (e.key === 'Escape') find = ''; else if (e.key === 'Enter' && found[0]) void openSong(found[0].id); }} />
+					onkeydown={(e) => { if (e.key === 'Escape') find = ''; else if (e.key === 'Enter' && found[0]) void openSong(found[0].t.id); }} />
 				{#if find.trim()}
 					<div class="results">
-						{#each found as t (t.id)}
-							<button class="n row" onclick={() => openSong(t.id)}><span>{t.title}<span class="small film">{t.movie?.title ?? t.album ?? 'No album'}</span></span><span class="small count">{t.clips ? `${t.clips} clip${t.clips === 1 ? '' : 's'}` : 'No clips'}</span></button>
+						{#each found as { t, via } (t.id)}
+							<button class="n row" onclick={() => openSong(t.id)}><span>{t.title}<span class="small film">{t.movie?.title ?? t.album ?? 'No album'}</span>{#if via}<span class="small film ok">Matches {via}, also right</span>{/if}</span><span class="small count">{t.clips ? `${t.clips} clip${t.clips === 1 ? '' : 's'}` : 'No clips'}</span></button>
 						{/each}
 						<button class="n row" onclick={() => { seed = { text: find.trim() }; void open('?view=requests'); }}>Request “{find.trim()}”</button>
 					</div>
@@ -138,18 +147,22 @@
 
 	<main>
 		{#if screen === 'requests'}
-			<Requests {data} {seed} {busy} onadded={added} onupload={upload} onscan={scan} onclip={(id) => openSong(id)}
+			<Requests {data} {seed} {busy} onadded={added} onlink={link} onupload={upload} onscan={scan} onclip={(id) => openSong(id)}
 				onremove={async (id, title) => { if (await send('DELETE', '/admin/api/wanted', { id })) say(`Removed the request for ${title}.`); }} />
 		{:else if song}
 			{#key song.id}
 				<SongPage {data} track={song} day={songDay} {busy} onback={() => open()} onsaved={saved}
 					ontoggle={(c: AdminClip) => send('PATCH', `/admin/api/clips/${c.id}`, { enabled: !c.enabled })}
-					ondelete={async (c: AdminClip) => { player.stop(); if (await send('DELETE', `/admin/api/clips/${c.id}`)) say('Clip deleted.'); }} />
+					ondelete={async (c: AdminClip) => { player.stop(); if (await send('DELETE', `/admin/api/clips/${c.id}`)) say('Clip deleted.'); }}
+					onadd={(movie) => link(song.id, movie, `${movie.title} added.`)}
+					onmain={async (movie, previous) => { const ok = !!(await send('PUT', '/admin/api/also', { trackId: song.id, movie, previous })); if (ok) say(`${movie.title} is now the main movie.`); return ok; }}
+					onreject={async (movie) => !!(await send('PATCH', '/admin/api/also', { trackId: song.id, movieId: movie.id }))}
+					onremove={async (movie) => { if (await send('DELETE', '/admin/api/also', { trackId: song.id, movieId: movie.id })) say(`${movie.title} removed. Guessing it is now wrong for this song.`); }} />
 			{/key}
 		{:else if screen === 'song'}
 			<p>That song isn’t in your library anymore. <a href="/admin">Back to schedule</a></p>
 		{:else}
-			<Schedule {data} bind:view={schedule} {busy} onpick={pick} onclip={openSong} onadded={added} />
+			<Schedule {data} bind:view={schedule} {busy} onpick={pick} onclip={openSong} onadded={added} onlink={link} />
 		{/if}
 	</main>
 

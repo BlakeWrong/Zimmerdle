@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type { Movie } from '#lib/server/movies.ts';
 	import type { Download, DownloadState } from '#lib/server/songrequest.ts';
 	import { duration } from './clips.ts';
 	import Poster from './Poster.svelte';
 	import RequestForm from './RequestForm.svelte';
 	import type { PageData } from './$types';
 
-	let { data, seed, busy, onadded, onupload, onscan, onremove, onclip }: {
+	let { data, seed, busy, onadded, onlink, onupload, onscan, onremove, onclip }: {
 		data: PageData; seed: { text: string }; busy: boolean;
 		onadded: (count: number, downloading: boolean | null) => void;
+		onlink: (trackId: number, movie: Movie, done: string) => Promise<void>;
 		onupload: (files: FileList | null, requestId?: number) => void;
 		onscan: () => void;
 		onremove: (id: number, title: string) => void;
@@ -53,7 +55,7 @@
 		<button class="b" disabled={busy} onclick={onscan}>Scan music folder</button>
 	</div>
 
-	<RequestForm {data} {seed} {onadded} />
+	<RequestForm {data} {seed} {busy} {onadded} {onlink} />
 
 	{#if data.requests.length}
 		<div class="scroll">

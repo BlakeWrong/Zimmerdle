@@ -3,15 +3,17 @@
 	import MovieSearch from '#lib/MovieSearch.svelte';
 	import type { Movie } from '#lib/server/movies.ts';
 	import type { AlbumResult, SongResult } from '#lib/server/wanted.ts';
-	import { clock } from './clips.ts';
+	import { clock, sameSong } from './clips.ts';
 	import Poster from './Poster.svelte';
 	import type { PageData } from './$types';
 
-	let { data, seed, onadded }: {
+	let { data, seed, busy, onadded, onlink }: {
 		data: PageData;
 		/** Movie search to start from. A new object starts the form over. */
 		seed: { text: string };
+		busy: boolean;
 		onadded: (count: number, downloading: boolean | null) => void;
+		onlink: (trackId: number, movie: Movie, done: string) => Promise<void>;
 	} = $props();
 
 	let search = $state<MovieSearch>();
@@ -28,13 +30,23 @@
 	let latest = 0;
 
 	const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+	type Track = PageData['tracks'][number];
+	/** Every movie a song in the library is known to be in, its main one first. */
+	const moviesOf = (t: Track) => [
+		...(t.movie ? [t.movie] : []), ...data.clips.filter((c) => c.track_id === t.id).map((c) => ({ id: c.movie_id, title: c.movie })), ...t.also
+	];
 	const rows = $derived(
-		songs.map((song, i) => ({
-			song, i,
-			// Already have it, or already asked for it
-			note: data.tracks.some((t) => !t.missing && same(t.title, song.title) && Math.abs(t.duration - song.duration) <= 4) ? 'In library'
-				: data.requests.some((r) => r.movie_id === movie?.id && same(r.title, song.title)) ? 'Requested' : ''
-		}))
+		songs.map((song, i) => {
+			const row = { song, i, note: '', owned: null as Track | null };
+			const close = (t: Track) => same(t.title, song.title) && Math.abs(t.duration - song.duration) <= 4;
+			const have = data.tracks.filter((t) => !t.missing && (sameSong(t, song) || close(t)));
+			if (have.some((t) => moviesOf(t).some((m) => m.id === movie?.id))) return { ...row, note: 'In library' };
+			// The same song from another movie: add this movie to it, and don't download it twice.
+			const owned = have.find((t) => sameSong(t, song));
+			if (owned) { const from = moviesOf(owned)[0]; return { ...row, owned, note: `In library${from ? ` from ${from.title}` : ''}` }; }
+			if (have.length) return { ...row, note: 'In library' };
+			return { ...row, note: data.requests.some((r) => r.movie_id === movie?.id && same(r.title, song.title)) ? 'Requested' : '' };
+		})
 	);
 	const shown = $derived(rows.filter((r) => r.song.title.toLowerCase().includes(filter.trim().toLowerCase())));
 	const free = $derived(shown.filter((r) => !r.note).map((r) => r.i));
@@ -125,11 +137,12 @@
 					<button type="button" class="b" disabled={!free.length} onclick={() => (chosen = allChosen ? chosen.filter((i) => !free.includes(i)) : [...new Set([...chosen, ...free])])}>{allChosen ? 'Clear all' : 'Select all'}</button>
 				</div>
 				<div class="list">
-					{#each shown as { song, i, note } (i)}
+					{#each shown as { song, i, note, owned } (i)}
 						<label class={note ? 'off' : 'row'}>
 							<input type="checkbox" value={i} bind:group={chosen} disabled={!!note} />
 							<span class="grow">{song.title}</span>
 							<span class="note">{note}</span>
+							{#if owned && movie}{const m = $derived(movie)}<button type="button" class="b link" disabled={busy} onclick={() => onlink(owned.id, m, `${m.title} is now right for ${owned.title}.`)}>Add {m.title} to it</button>{/if}
 							<span class="small time">{clock(song.duration)}</span>
 						</label>
 					{:else}<p class="dim">{loading ? 'Loading songs…' : `No songs on this album match “${filter}”.`}</p>{/each}
@@ -155,10 +168,12 @@
 	.tools { display: flex; gap: 8px; }
 	.tools input { flex: 1; min-width: 0; }
 	.list { margin-top: 8px; max-height: 316px; overflow: auto; border: 1px solid var(--line); }
-	.list label { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 8px 14px; border-bottom: 1px solid var(--mid); cursor: pointer; }
+	.list label { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; min-height: 44px; padding: 8px 14px; border-bottom: 1px solid var(--mid); cursor: pointer; }
 	.list .off { color: #9a9a9a; cursor: default; }
 	.list input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #4caf50; }
 	.list p { padding: 14px; }
-	.note { font-size: 14px; white-space: nowrap; }
+	.list .grow { flex-basis: 150px; }
+	.note { font-size: 14px; }
+	.link { min-height: 36px; padding: 0 10px; font-size: 14px; white-space: normal; }
 	.time { min-width: 36px; text-align: right; }
 </style>

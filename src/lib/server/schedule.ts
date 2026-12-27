@@ -59,8 +59,8 @@ function autoPick(db: DB, date: string, random: () => number): Clip | undefined 
 		.prepare(
 			`SELECT c.id, c.movie_id, c.file,
 			   (SELECT MIN(ABS(julianday(s.date) - julianday(@date))) FROM schedule s
-			      JOIN clips o ON o.id = s.clip_id
-			      WHERE o.movie_id = c.movie_id AND s.date <> @date) AS gap,
+			      JOIN clip_answers o ON o.clip_id = s.clip_id
+			      WHERE o.movie_id IN (SELECT movie_id FROM clip_answers WHERE clip_id = c.id) AND s.date <> @date) AS gap,
 			   (SELECT COUNT(*) FROM schedule s WHERE s.clip_id = c.id AND s.date <> @date) AS uses
 			 FROM clips c WHERE c.enabled = 1`
 		)

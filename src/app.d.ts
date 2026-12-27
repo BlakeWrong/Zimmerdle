@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** Set when admin was asked for somewhere it isn't available. */
+			adminBlocked?: boolean;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

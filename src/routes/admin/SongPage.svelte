@@ -1,15 +1,21 @@
 <script lang="ts">
+	import type { Movie } from '#lib/server/movies.ts';
+	import AlsoIn from './AlsoIn.svelte';
 	import ClipEditor from './ClipEditor.svelte';
 	import { range, usage, type AdminClip } from './clips.ts';
 	import PlayButton from './PlayButton.svelte';
 	import type { PageData } from './$types';
 
-	let { data, track, day, busy, onback, onsaved, ontoggle, ondelete }: {
+	let { data, track, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject }: {
 		data: PageData; track: PageData['tracks'][number]; day: string | null; busy: boolean;
 		onback: () => void;
 		onsaved: (clipId: number, day: string | null) => Promise<void>;
 		ontoggle: (c: AdminClip) => void;
 		ondelete: (c: AdminClip) => Promise<void>;
+		onadd: (m: Movie) => Promise<void>;
+		onremove: (m: Movie) => Promise<void>;
+		onmain: (m: Movie, previous: Movie | null) => Promise<boolean>;
+		onreject: (m: Movie) => Promise<boolean>;
 	} = $props();
 
 	let editing = $state<number | null>(null); // null while making a new clip
@@ -17,11 +23,17 @@
 	const clips = $derived(data.clips.filter((c) => c.track_id === track.id));
 	const clip = $derived.by(() => {
 		const c = clips.find((c) => c.id === editing);
-		return c ? { ...c, movie: { id: c.movie_id, title: c.movie, year: c.year, poster_path: c.poster_path } } : null;
+		return c ? { ...c, movie: movieOf(c) } : null;
 	});
+	/** The movie on the clip being edited, or on the new one. */
+	let movie = $state.raw(usual());
+	const others = $derived(track.also.filter((m) => m.id !== movie?.id));
+	function movieOf(c: AdminClip): Movie { return { id: c.movie_id, title: c.movie, year: c.year, poster_path: c.poster_path }; }
+	function usual() { return track.movie ?? (clips[0] ? movieOf(clips[0]) : null); }
 	const upcoming = (c: AdminClip) => data.schedule.filter((s) => s.clip_id === c.id && s.date >= data.today).length;
 	function edit(id: number | null) {
 		editing = id;
+		movie = clip?.movie ?? usual();
 		scrollTo({ top: 0, behavior: 'smooth' });
 	}
 	async function remove(c: AdminClip) {
@@ -42,9 +54,12 @@
 		<p class="warn">This song’s file is gone from your music folder, so its clips can’t be changed. The ones below still play.</p>
 	{:else}
 		{#key clip?.id}
-			<ClipEditor {track} {clip} {day} onsaved={async (id, forDay) => { await onsaved(id, forDay); if (!forDay) editing = id; }} />
+			<ClipEditor {track} {clip} {day} bind:movie main={others.length > 0} onsaved={async (id, forDay) => { await onsaved(id, forDay); if (!forDay) editing = id; }} />
 		{/key}
 	{/if}
+
+	<AlsoIn trackId={track.id} movies={others} main={movie} clips={clips.length} {busy} {onadd} {onremove} {onreject}
+		onmain={async (m) => { if (await onmain(m, movie)) movie = m; }} />
 
 	{#if clips.length}
 		<div>

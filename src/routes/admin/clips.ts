@@ -1,3 +1,5 @@
+import type { Movie } from '#lib/server/movies.ts';
+
 export interface AdminClip {
 	id: number;
 	track_id: number;
@@ -12,6 +14,8 @@ export interface AdminClip {
 	poster_path: string | null;
 	track: string;
 	artist: string | null;
+	/** Other movies that also count as right. */
+	also: Movie[];
 }
 export type Scheduled = { date: string; clip_id: number; source: string }[];
 
@@ -50,9 +54,23 @@ export function hasWords(text: string, query: string): boolean {
 	return plain(query).split(/\s+/).every((word) => all.includes(word));
 }
 
-/** Every word has to appear somewhere: movie, year, clip name, song or artist. */
-export function matches(c: AdminClip, query: string): boolean {
-	return hasWords(`${c.movie} ${c.year ?? ''} ${c.name} ${c.track} ${c.artist ?? ''}`, query);
+/** What a clip can be found by, besides the other movies its song is in. */
+export const clipText = (c: AdminClip) => `${c.movie} ${c.year ?? ''} ${c.name} ${c.track} ${c.artist ?? ''}`;
+const withMovies = (text: string, also: Movie[]) => `${text} ${also.map((m) => m.title).join(' ')}`;
+
+/** Every word has to appear somewhere, in the text or in one of the other movies. */
+export const matches = (text: string, also: Movie[], query: string) => hasWords(withMovies(text, also), query);
+/** The other movie a search was found by, when the text alone doesn't explain it. */
+export const foundBy = (text: string, also: Movie[], query: string) =>
+	hasWords(text, query) ? undefined : also.find((m) => hasWords(m.title, query))?.title;
+
+const words = (s: string) => plain(s).replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Whether two songs are the same one, going by title and lead artist. */
+export function sameSong(a: { title: string; artist: string | null }, b: { title: string; artist: string | null }): boolean {
+	const lead = (s: string | null) => words((s ?? '').split(/[;,&/]|\bfeat\b/i)[0]);
+	const [x, y] = [lead(a.artist), lead(b.artist)];
+	// One credit may be a longer form of the other: "Max Richter", "Max Richter Orchestra"
+	return words(a.title) === words(b.title) && !!x && !!y && (`${x} `.startsWith(`${y} `) || `${y} `.startsWith(`${x} `));
 }
 
 /** When a clip is next on, or was last on. */
@@ -65,14 +83,19 @@ export function usage(c: AdminClip, schedule: Scheduled, today: string): string 
 	return `Last played ${monthDay(last)}${last.slice(0, 4) === today.slice(0, 4) ? '' : `, ${last.slice(0, 4)}`}`;
 }
 
-/** Days between `date` and the closest other day this clip's movie is on. */
-export function movieGap(c: AdminClip, clips: AdminClip[], schedule: Scheduled, date: string): number {
-	const same = new Set(clips.filter((o) => o.movie_id === c.movie_id).map((o) => o.id));
-	return Math.min(
-		...schedule
-			.filter((s) => s.date !== date && same.has(s.clip_id))
-			.map((s) => Math.abs(Date.parse(s.date) - Date.parse(date)) / 86_400_000)
-	);
+/** Set when a day within 60 days has one of this clip's movies as a right answer. The same main movie is mentioned first. */
+export function repeatWarning(c: AdminClip, clips: AdminClip[], schedule: Scheduled, date: string): string {
+	const movies = (o: AdminClip) => [{ id: o.movie_id, title: o.movie }, ...o.also];
+	const byId = new Map(clips.map((o) => [o.id, o]));
+	const near = schedule
+		.flatMap((s) => {
+			const o = byId.get(s.clip_id);
+			const days = Math.abs(Date.parse(s.date) - Date.parse(date)) / 86_400_000;
+			const shared = o && days > 0 && days <= 60 ? movies(c).find((m) => movies(o).some((x) => x.id === m.id)) : undefined;
+			return shared ? [{ days, shared, same: o!.movie_id === c.movie_id }] : [];
+		})
+		.sort((a, b) => Number(b.same) - Number(a.same) || a.days - b.days)[0];
+	return near ? `${near.same ? 'Same movie' : `${near.shared.title} is also right`} ${near.days} day${near.days === 1 ? '' : 's'} away` : '';
 }
 
 /** What the schedule screen is showing; kept while other screens are open. */

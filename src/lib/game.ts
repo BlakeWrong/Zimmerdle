@@ -3,7 +3,9 @@ export const STEPS = [2, 4, 7, 10, 16, 30];
 export const FULL = STEPS[STEPS.length - 1];
 
 export interface Guess { title: string | null; correct: boolean } // no title: skipped
-export interface Answer { title: string; year: number | null; poster_path: string | null; track: string; artist: string | null }
+interface Film { title: string; year: number | null; poster_path: string | null }
+/** `also` holds the other movies the song is in. Games saved before that existed don't have it. */
+export interface Answer extends Film { track: string; artist: string | null; also?: Film[] }
 /** One day's game, as kept in the browser. The answer is there once the game is over. */
 export interface Saved { guesses: Guess[]; answer: Answer | null }
 

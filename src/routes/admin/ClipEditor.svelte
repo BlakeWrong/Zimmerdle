@@ -9,9 +9,12 @@
 	import { player } from './player.svelte.ts';
 	import Poster from './Poster.svelte';
 
-	let { track, clip, day, onsaved }: {
-		track: { id: number; title: string; duration: number; guess: string; movie: Movie | null };
+	let { track, clip, day, movie = $bindable(), main, onsaved }: {
+		track: { id: number; title: string; duration: number; guess: string };
 		clip: { id: number; name: string; start_s: number; end_s: number; movie: Movie } | null;
+		movie: Movie | null;
+		/** Whether the song has other movies too. */
+		main: boolean;
 		/** The day this clip is being made for, if any. */
 		day: string | null;
 		onsaved: (clipId: number, day: string | null) => void | Promise<void>;
@@ -23,10 +26,8 @@
 	let search = $state<MovieSearch>();
 	let wavesurfer = $state.raw<WaveSurfer>();
 	let region = $state.raw<Region>();
-	// The parent re-creates this component per clip, so reading the initial value is intended.
-	// svelte-ignore state_referenced_locally
-	let movie = $state.raw<Movie | null>(clip?.movie ?? track.movie);
 	let previous = $state.raw<Movie | null>(null);
+	// The parent re-creates this component per clip, so reading the initial value is intended.
 	// svelte-ignore state_referenced_locally
 	let query = $state(movie ? '' : track.guess);
 	// svelte-ignore state_referenced_locally
@@ -144,12 +145,13 @@
 	<label>Clip name<input class="f" maxlength="80" placeholder="e.g. Big organ buildup" bind:value={name} /></label>
 	<div>
 		{#if movie}
-			<div class="label">Movie</div>
+			<div class="label">{main ? 'Main movie' : 'Movie'}</div>
 			<div class="picked">
 				<Poster path={movie.poster_path} large />
 				<div class="grow"><strong>{movie.title}</strong><div class="dim">{movie.year ?? ''}</div></div>
 				<button class="b" onclick={change}>Change</button>
 			</div>
+			{#if main}<p class="small note">Set for each clip. It leads the final screen when nobody gets it.</p>{/if}
 		{:else}
 			<MovieSearch bind:this={search} bind:query label="Movie" onpick={(m) => (movie = m)} />
 			{#if previous}<button class="b keep" onclick={() => (movie = previous)}>Keep {previous.title}</button>{/if}
@@ -176,6 +178,7 @@
 	.label { margin-bottom: 4px; }
 	.picked { display: flex; gap: 12px; align-items: center; }
 	.grow { flex: 1; min-width: 0; }
+	.note { margin-top: 8px; }
 	.keep { margin-top: 12px; }
 	.save { display: flex; flex-wrap: wrap; gap: 12px; }
 </style>

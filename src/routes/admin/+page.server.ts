@@ -1,11 +1,14 @@
+import { error } from '@sveltejs/kit';
 import { db, gameUrl, today } from '#lib/server/app.ts';
+import type { PageServerLoad } from './$types';
 import type { AdminClip, Scheduled } from './clips.ts';
-import { movieFromAlbum } from '#lib/server/movies.ts';
+import { movieFromAlbum, type Movie } from '#lib/server/movies.ts';
 
 interface Track { id: number; title: string; artist: string | null; album: string | null; duration: number; missing: number; clips: number; movie_id: number | null; movie_title: string | null; movie_year: number | null; movie_poster: string | null }
 interface Request { id: number; title: string; movie_id: number; requested_at: string; track_id: number | null; movie: string; poster_path: string | null }
 
-export const load = () => {
+export const load: PageServerLoad = ({ locals }) => {
+	if (locals.adminBlocked) error(404, 'Not Found');
 	// A song whose file has gone is kept while it has clips, so those can still be managed.
 	const tracks = db
 		.prepare(
@@ -15,7 +18,7 @@ export const load = () => {
 			     m.id AS movie_id, m.title AS movie_title, m.year AS movie_year, m.poster_path AS movie_poster
 			   FROM tracks t
 			   LEFT JOIN wanted w ON w.id = (SELECT MIN(id) FROM wanted WHERE track_id = t.id)
-			   LEFT JOIN movies m ON m.id = w.movie_id
+			   LEFT JOIN movies m ON m.id = COALESCE(t.movie_id, w.movie_id)
 			 ) WHERE missing = 0 OR clips > 0 ORDER BY album, path`
 		)
 		.all() as Track[];
@@ -26,7 +29,12 @@ export const load = () => {
 			 FROM clips c JOIN movies m ON m.id = c.movie_id JOIN tracks t ON t.id = c.track_id
 			 ORDER BY m.title, t.title, c.id`
 		)
-		.all() as AdminClip[];
+		.all() as Omit<AdminClip, 'also'>[];
+	const also = Map.groupBy(
+		db.prepare('SELECT tm.track_id, m.* FROM track_movies tm JOIN movies m ON m.id = tm.movie_id ORDER BY m.title').all() as (Movie & { track_id: number })[],
+		(m) => m.track_id
+	);
+	const others = (trackId: number): Movie[] => (also.get(trackId) ?? []).map(({ track_id, ...m }) => m);
 	// Songs still on their way, and ones that arrived but have no clip yet.
 	const requests = db
 		.prepare(
@@ -37,10 +45,11 @@ export const load = () => {
 		)
 		.all() as Request[];
 	return {
-		clips, requests, gameUrl, today: today(),
+		clips: clips.map((c): AdminClip => ({ ...c, also: others(c.track_id).filter((m) => m.id !== c.movie_id) })),
+		requests, gameUrl, today: today(),
 		schedule: db.prepare('SELECT date, clip_id, source FROM schedule').all() as Scheduled,
 		tracks: tracks.map((t) => ({
-			id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration, clips: t.clips, missing: !!t.missing,
+			id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration, clips: t.clips, missing: !!t.missing, also: others(t.id),
 			movie: t.movie_id === null ? null : { id: t.movie_id, title: t.movie_title!, year: t.movie_year, poster_path: t.movie_poster },
 			guess: t.album ? movieFromAlbum(t.album) : ''
 		}))

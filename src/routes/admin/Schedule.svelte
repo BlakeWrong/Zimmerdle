@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { addDays, formatDate, hasWords, matches, monthDay, movieGap, range, songLabel, usage, weekdayDate, weekStart, type ScheduleView } from './clips.ts';
+	import { addDays, clipText, formatDate, foundBy, matches, monthDay, range, repeatWarning, songLabel, usage, weekdayDate, weekStart, type ScheduleView } from './clips.ts';
+	import type { Movie } from '#lib/server/movies.ts';
 	import PlayButton from './PlayButton.svelte';
 	import Poster from './Poster.svelte';
 	import RequestForm from './RequestForm.svelte';
 	import type { PageData } from './$types';
 
-	let { data, view = $bindable(), busy, onpick, onclip, onadded }: {
+	let { data, view = $bindable(), busy, onpick, onclip, onadded, onlink }: {
 		data: PageData; view: ScheduleView; busy: boolean;
 		onpick: (date: string, clipId: number | null, done: string) => void;
 		onclip: (trackId: number, day: string) => void;
 		onadded: (count: number, downloading: boolean | null) => void;
+		onlink: (trackId: number, movie: Movie, done: string) => Promise<void>;
 	} = $props();
 
 	const wide = new MediaQuery('min-width: 760px', true);
@@ -34,6 +36,8 @@
 	const planned = $derived(Array.from({ length: 28 }, (_, i) => addDays(today, i)).filter((d) => picks.has(d)).length);
 
 	const current = $derived(clipOn(view.day));
+	let showAll = $state(false);
+	const right = $derived(current?.also ?? []);
 	const byAutopilot = $derived(picks.get(view.day)?.source === 'auto');
 	const canEdit = $derived(view.day >= today);
 	const query = $derived(view.query.trim());
@@ -48,17 +52,21 @@
 	/** Never played first, then longest ago. Clips already coming up go last. */
 	const choices = $derived(
 		data.clips
-			.filter((c) => c.enabled && matches(c, query))
+			.filter((c) => c.enabled && matches(clipText(c), c.also, query))
 			.sort((a, b) => Number(upcoming.has(a.id)) - Number(upcoming.has(b.id)) || (lastPlayed.get(a.id) ?? '').localeCompare(lastPlayed.get(b.id) ?? ''))
-			.map((c) => ({ c, gap: movieGap(c, data.clips, data.schedule, view.day) }))
+			.map((c) => ({ c, via: foundBy(clipText(c), c.also, query), repeat: repeatWarning(c, data.clips, data.schedule, view.day) }))
 	);
 	const usable = $derived(new Set(data.clips.filter((c) => c.enabled).map((c) => c.track_id)));
 	const unclipped = $derived(
-		data.tracks.filter((t) => !t.missing && !usable.has(t.id) && hasWords(`${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.movie?.title ?? ''}`, query))
+		data.tracks.flatMap((t) => {
+			const text = `${t.title} ${t.artist ?? ''} ${t.album ?? ''} ${t.movie?.title ?? ''}`;
+			return !t.missing && !usable.has(t.id) && matches(text, t.also, query) ? [{ t, via: foundBy(text, t.also, query) }] : [];
+		})
 	);
 
 	function select(date: string) {
 		view.day = date;
+		showAll = false;
 		view.query = '';
 		if (!wide.current) scrollTo(0, 0);
 	}
@@ -69,6 +77,7 @@
 		if (week < view.week || week >= view.week + 5) view.week = week;
 		select(date);
 	}
+	const plus = (c: { also: Movie[] }) => `${c.also.length} other right answer${c.also.length === 1 ? '' : 's'}`;
 	const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 </script>
 
@@ -96,7 +105,7 @@
 					{#each days as d (d.date)}
 						<tr class={{ selected: d.date === view.day, past: d.past, now: d.now, set: d.clip }}>
 							<td><button class="n date" aria-pressed={d.date === view.day} onclick={() => select(d.date)}>{weekdayDate(d.date)}</button></td>
-							<td class="main">{d.main}</td><td>{d.clip ? songLabel(d.clip) : ''}</td><td class="dim">{d.clip ? range(d.clip) : ''}</td>
+							<td class="main">{d.main}{#if d.clip?.also.length}<span class="small plus" title={plus(d.clip)}>+{d.clip.also.length}</span>{/if}</td><td>{d.clip ? songLabel(d.clip) : ''}</td><td class="dim">{d.clip ? range(d.clip) : ''}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -106,8 +115,8 @@
 			<div class="grid">
 				{#each days as d (d.date)}
 					<button class={['n row day', { selected: d.date === view.day, past: d.past, now: d.now, set: d.clip }]} aria-pressed={d.date === view.day}
-						aria-label="{weekdayDate(d.date)}, {d.main}{d.clip ? `, ${songLabel(d.clip)}` : ''}" onclick={() => select(d.date)}>
-						<span class="top"><span class="date">{d.text}</span>{#if d.clip}<span class="poster"><Poster path={d.clip.poster_path} /></span>{/if}</span>
+						aria-label="{weekdayDate(d.date)}, {d.main}{d.clip ? `, ${songLabel(d.clip)}` : ''}{d.clip?.also.length ? `, ${plus(d.clip)}` : ''}" onclick={() => select(d.date)}>
+						<span class="top"><span class="date">{d.text}</span>{#if d.clip}<span class="poster">{#if d.clip.also.length}<span class="small" title={plus(d.clip)}>+{d.clip.also.length}</span>{/if}<Poster path={d.clip.poster_path} /></span>{/if}</span>
 						<span class="what"><span class="main">{d.main}</span>{#if d.clip}<span class="sub small">{songLabel(d.clip)}</span>{/if}</span>
 					</button>
 				{/each}
@@ -124,6 +133,13 @@
 					<div class="grow"><strong>{current.movie}</strong><div>{songLabel(current)}</div><div class="small">{range(current)}{byAutopilot ? ', picked by autopilot' : ''}</div></div>
 					<PlayButton clip={current} name="{current.movie}, {songLabel(current)}" />
 				</div>
+				{#if right.length}
+					<div class="right">
+						<h3 class="small">Also right</h3>
+						<ul>{#each showAll || right.length <= 3 ? right : right.slice(0, 2) as m (m.id)}<li><Poster path={m.poster_path} small /><span>{m.title} <span class="dim">{m.year ?? ''}</span></span></li>{/each}</ul>
+						{#if right.length > 3}<button class="n more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : `Show ${right.length - 2} more`}</button>{/if}
+					</div>
+				{/if}
 				{#if canEdit && !byAutopilot}<button class="b auto" disabled={busy} onclick={() => onpick(view.day, null, `${weekdayDate(view.day)} is on autopilot.`)}>Use autopilot instead</button>{/if}
 			{:else}<p class="dim">{canEdit ? 'On autopilot. A clip gets picked on the day unless you choose one.' : 'Nothing was recorded for this day.'}</p>{/if}
 		</div>
@@ -132,21 +148,23 @@
 			<div class="search"><label>Choose what plays<input class="f" type="search" placeholder="Search movie, song or clip name" bind:value={view.query} /></label></div>
 			{#if choices.length || unclipped.length}
 				<div class="list">
-					{#each choices as { c, gap } (c.id)}
+					{#each choices as { c, via, repeat } (c.id)}
 						{const on = $derived(c.id === current?.id)}
 						<div class={['item', { on }]}>
 							<button class="n row choice" aria-pressed={on} disabled={busy} onclick={() => onpick(view.day, c.id, `${c.movie} plays ${weekdayDate(view.day)}.`)}>
 								<Poster path={c.poster_path} />
 								<span class="text"><strong>{c.movie}</strong><span>{songLabel(c)}</span><span class="small">{range(c)}, {lower(usage(c, data.schedule, today))}</span>
-									{#if gap <= 60}<span class="same warn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5L15.5 14.5H.5zM8 6v4M8 11.5V13" /></svg>Same movie {gap} day{gap === 1 ? '' : 's'} away</span>{/if}
+									{#if via}<span class="small ok">Matches {via}, also right</span>
+									{:else if c.also.length}<span class="small">Also right: {c.also[0].title}{c.also.length > 1 ? ` and ${c.also.length - 1} more` : ''}</span>{/if}
+									{#if repeat}<span class="same warn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5L15.5 14.5H.5zM8 6v4M8 11.5V13" /></svg>{repeat}</span>{/if}
 								</span>
 							</button>
 							<PlayButton class="n row" clip={c} name="{c.movie}, {songLabel(c)}" />
 						</div>
 					{/each}
-					{#each unclipped as t (t.id)}
+					{#each unclipped as { t, via } (t.id)}
 						<div class="item song">
-							<div class="grow"><strong>{t.title}</strong><div class="small">{t.movie?.title ?? t.album ?? 'No album'}</div><div class="small ok">{t.clips ? 'Its clips are disabled' : 'No clip yet'}</div></div>
+							<div class="grow"><strong>{t.title}</strong><div class="small">{t.movie?.title ?? t.album ?? 'No album'}</div>{#if via}<div class="small ok">Matches {via}, also right</div>{/if}<div class="small ok">{t.clips ? 'Its clips are disabled' : 'No clip yet'}</div></div>
 							<button class="b" onclick={() => onclip(t.id, view.day)}>Make a clip</button>
 						</div>
 					{/each}
@@ -154,7 +172,7 @@
 			{:else if query}
 				<div class="missing">
 					<div><strong>“{query}” isn’t in your library</strong><p class="dim">Find the movie to request songs from it.</p></div>
-					<RequestForm {data} {seed} {onadded} />
+					<RequestForm {data} {seed} {busy} {onadded} {onlink} />
 				</div>
 			{:else}<p class="missing dim">No songs yet. Request some, or upload files from the Requests tab.</p>{/if}
 		{/if}
@@ -176,8 +194,10 @@
 	.grid { border: solid var(--mid); border-width: 1px 0 0 1px; }
 	.day { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; min-height: 146px; padding: 10px; border: solid var(--mid); border-width: 0 1px 1px 0; }
 	.day.selected { background: #1c2a1a; box-shadow: inset 0 0 0 2px #4caf50; }
-	.top { display: flex; justify-content: space-between; align-items: flex-start; min-height: 24px; width: 100%; }
+	.top { display: flex; justify-content: space-between; gap: 6px; align-items: flex-start; min-height: 24px; width: 100%; }
 	.day .date { font-size: 15px; }
+	.poster { display: flex; gap: 6px; align-items: flex-start; }
+	.plus { margin-left: 8px; font-weight: 400; }
 	.what { width: 100%; min-width: 0; }
 	.day .main { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; line-height: 1.25; }
 	.sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -196,6 +216,11 @@
 	.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 	.current { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
 	.current :global(.b) { width: 44px; padding: 0; }
+	.right { margin-top: 14px; }
+	.right h3 { margin: 0 0 6px; font-weight: 400; }
+	.right ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+	.right li { display: flex; gap: 10px; align-items: center; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+	.more { min-height: 44px; font-size: 15px; text-decoration: underline; }
 	.auto { margin-top: 14px; }
 	.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.search { padding: 16px 18px; border-top: 1px solid var(--mid); }

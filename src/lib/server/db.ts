@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS tracks (
   album TEXT,
   duration REAL NOT NULL,
   mtime INTEGER NOT NULL,
-  missing INTEGER NOT NULL DEFAULT 0
+  missing INTEGER NOT NULL DEFAULT 0,
+  movie_id INTEGER REFERENCES movies(id) -- main movie, when one was chosen for the whole song
 );
 CREATE TABLE IF NOT EXISTS clips (
   id INTEGER PRIMARY KEY,
@@ -51,6 +52,22 @@ CREATE TABLE IF NOT EXISTS wanted (
   import_line INTEGER,               -- its place in that batch, from 0
   UNIQUE (movie_id, title, album)
 );
+-- Other movies a song is in, besides the one set on each clip
+CREATE TABLE IF NOT EXISTS track_movies (
+  track_id INTEGER NOT NULL REFERENCES tracks(id),
+  movie_id INTEGER NOT NULL REFERENCES movies(id),
+  PRIMARY KEY (track_id, movie_id)
+);
+-- Suggested movies the curator turned down
+CREATE TABLE IF NOT EXISTS track_not_movies (
+  track_id INTEGER NOT NULL REFERENCES tracks(id),
+  movie_id INTEGER NOT NULL,         -- TMDB id; not kept in movies
+  PRIMARY KEY (track_id, movie_id)
+);
+-- Every movie that is a right answer for a clip
+CREATE VIEW IF NOT EXISTS clip_answers AS
+  SELECT id AS clip_id, movie_id FROM clips
+  UNION SELECT c.id, tm.movie_id FROM clips c JOIN track_movies tm ON tm.track_id = c.track_id;
 CREATE INDEX IF NOT EXISTS schedule_clip ON schedule(clip_id);
 `;
 
@@ -67,5 +84,8 @@ export function openDb(file: string): DB {
 	// Databases made before downloads were tracked
 	if (!(db.pragma('table_info(wanted)') as { name: string }[]).some((c) => c.name === 'import_id'))
 		db.exec('ALTER TABLE wanted ADD COLUMN import_id TEXT; ALTER TABLE wanted ADD COLUMN import_line INTEGER');
+	// Databases made before a song could have a main movie
+	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'movie_id'))
+		db.exec('ALTER TABLE tracks ADD COLUMN movie_id INTEGER REFERENCES movies(id)');
 	return db;
 }
