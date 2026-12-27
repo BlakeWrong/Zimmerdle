@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS tracks (
   duration REAL NOT NULL,
   mtime INTEGER NOT NULL,
   missing INTEGER NOT NULL DEFAULT 0,
-  movie_id INTEGER REFERENCES movies(id) -- main movie, when one was chosen for the whole song
+  movie_id INTEGER REFERENCES movies(id), -- main movie, when one was chosen for the whole song
+  shown_title TEXT,                  -- what players see, once a clip was saved; rescans leave these alone
+  shown_artist TEXT                  -- '' for nobody
 );
 CREATE TABLE IF NOT EXISTS clips (
   id INTEGER PRIMARY KEY,
@@ -92,5 +94,12 @@ export function openDb(file: string): DB {
 	// Databases made before a song could have a main movie
 	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'movie_id'))
 		db.exec('ALTER TABLE tracks ADD COLUMN movie_id INTEGER REFERENCES movies(id)');
+	// Databases made before the names players see could be set
+	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'shown_title'))
+		db.exec('ALTER TABLE tracks ADD COLUMN shown_title TEXT; ALTER TABLE tracks ADD COLUMN shown_artist TEXT');
+	// What to call each song: as set, or else as requested, or else as the file is tagged
+	db.exec(`CREATE VIEW IF NOT EXISTS song_names AS
+		SELECT t.id AS track_id, COALESCE(t.shown_title, w.title, t.title) AS title, COALESCE(t.shown_artist, w.artist, t.artist) AS artist
+		FROM tracks t LEFT JOIN wanted w ON w.id = (SELECT MIN(id) FROM wanted WHERE track_id = t.id)`);
 	return db;
 }

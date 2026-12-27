@@ -2,7 +2,7 @@
 	import type { Movie } from '#lib/server/movies.ts';
 	import AlsoIn from './AlsoIn.svelte';
 	import ClipEditor from './ClipEditor.svelte';
-	import { range, usage, type AdminClip } from './clips.ts';
+	import { clock, range, usage, type AdminClip } from './clips.ts';
 	import PlayButton from './PlayButton.svelte';
 	import type { PageData } from './$types';
 
@@ -47,14 +47,14 @@
 	<div>
 		<button class="n back" onclick={onback}>Back to schedule</button>
 		<h1>{track.title}</h1>
-		<p class="dim">{track.album ?? 'No album'}</p>
+		<p class="dim">Your file, which players never see: {[`“${track.file.title}”`, track.file.artist, track.album && `from the album “${track.album}”`, clock(track.duration)].filter(Boolean).join(', ')}</p>
 	</div>
 
 	{#if track.missing}
 		<p class="warn">This song’s file is gone from your music folder, so its clips can’t be changed. The ones below still play.</p>
 	{:else}
 		{#key clip?.id}
-			<ClipEditor {track} {clip} {day} bind:movie main={others.length > 0} onsaved={async (id, forDay) => { await onsaved(id, forDay); if (!forDay) editing = id; }} />
+			<ClipEditor {track} {clip} {day} bind:movie {others} onsaved={async (id, forDay) => { await onsaved(id, forDay); if (!forDay) editing = id; }} />
 		{/key}
 	{/if}
 

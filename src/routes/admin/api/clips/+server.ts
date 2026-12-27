@@ -9,6 +9,9 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ request }) => {
 	const { trackId, clipId, movie, start, end, ...rest } = await request.json();
 	const name = String(rest.name ?? '').trim().slice(0, 80);
+	// What players see for the song. Kept as saved, so nothing can change it later.
+	const [title, artist] = [rest.title, rest.artist].map((s) => String(s ?? '').trim().slice(0, 200));
+	if (!title) error(400, 'Players need to see a song title');
 	const track = db.prepare('SELECT path, duration FROM tracks WHERE id = ?').get(trackId) as
 		| { path: string; duration: number }
 		| undefined;
@@ -27,6 +30,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	// anyone in the middle of a game.
 	const id = db.transaction(() => {
 		saveMovie(db, movie);
+		db.prepare('UPDATE tracks SET shown_title = ?, shown_artist = ? WHERE id = ?').run(title, artist, trackId);
 		if (clipId) {
 			db.prepare('UPDATE clips SET movie_id = ?, start_s = ?, end_s = ?, file = ?, name = ? WHERE id = ?').run(
 				movie.id, start, end, file, name, clipId

@@ -6,8 +6,8 @@ import { saveMovie, type Movie } from './movies';
 export function checkGuess(db: DB, date: string, movieId: unknown): { correct: boolean; answer: Answer } | null {
 	const clip = db
 		.prepare(
-			`SELECT c.id, c.movie_id, t.title AS track, t.artist FROM schedule s
-			 JOIN clips c ON c.id = s.clip_id JOIN tracks t ON t.id = c.track_id WHERE s.date = ?`
+			`SELECT c.id, c.movie_id, n.title AS track, n.artist FROM schedule s
+			 JOIN clips c ON c.id = s.clip_id JOIN song_names n ON n.track_id = c.track_id WHERE s.date = ?`
 		)
 		.get(date) as { id: number; movie_id: number; track: string; artist: string | null } | undefined;
 	if (!clip) return null;

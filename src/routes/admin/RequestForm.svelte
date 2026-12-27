@@ -44,17 +44,19 @@
 		...(t.movie ? [t.movie] : []), ...data.clips.filter((c) => c.track_id === t.id).map((c) => ({ id: c.movie_id, title: c.movie })), ...t.also
 	];
 	/** Ticked songs that aren't in the list being shown, then the movie's needle drops, then the album or search. */
+	/** Whether a song in the library is this one, by the name shown or the file's own. */
+	const owns = (t: Track, s: { title: string; artist: string | null }) => sameSong(t, s) || sameSong(t.file, s);
 	const extra = $derived(searched ? [] : drops.filter((d) => !songs.some((s) => sameSong(s, d))));
 	const rows = $derived(
 		[...chosen.filter((c) => !songs.includes(c) && !(extra as SongResult[]).includes(c)), ...extra, ...songs].map((song) => {
 			const row = { song, drop: (extra as SongResult[]).includes(song) ? (song as FilmSong) : null, listed: songs.includes(song), note: '', owned: null as Track | null };
 			const close = (t: Track) => song.duration !== null && same(t.title, song.title) && Math.abs(t.duration - song.duration) <= 4;
-			let have = data.tracks.filter((t) => !t.missing && (sameSong(t, song) || close(t)));
+			let have = data.tracks.filter((t) => !t.missing && (owns(t, song) || close(t)));
 			if (have.some((t) => moviesOf(t).some((m) => m.id === movie?.id))) return { ...row, note: 'In library' };
 			// Another movie's "Main Title" is a different piece of music.
-			if (isGeneric(song.title)) have = have.filter((t) => movie && namesMovie(`${t.title} / ${t.album ?? ''}`, movie.title));
+			if (isGeneric(song.title)) have = have.filter((t) => movie && namesMovie(`${t.title} / ${t.file.title} / ${t.album ?? ''}`, movie.title));
 			// The same song from another movie: add this movie to it, and don't download it twice.
-			const owned = have.find((t) => sameSong(t, song));
+			const owned = have.find((t) => owns(t, song));
 			if (owned) { const from = moviesOf(owned)[0]; return { ...row, owned, note: `In library${from ? ` from ${from.title}` : ''}` }; }
 			if (have.length) return { ...row, note: 'In library' };
 			return { ...row, note: data.requests.some((r) => r.movie_id === movie?.id && same(r.title, song.title)) ? 'Requested' : '' };

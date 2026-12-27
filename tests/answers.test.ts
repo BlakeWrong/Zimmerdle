@@ -157,3 +157,12 @@ it('compares credits by everyone in them', () => {
 	expect(shareArtist('Various Artists', 'Various Artists')).toBe(false);
 	expect(shareArtist(null, null)).toBe(false);
 });
+
+it('names the song as set, or as requested, or as the file is tagged', () => {
+	const shown = () => { const { track, artist } = checkGuess(db, DAY, 1)!.answer; return [track, artist]; };
+	expect(shown()).toEqual(['Daylight', 'Max']);
+	db.exec("INSERT INTO wanted (movie_id, title, artist, track_id) VALUES (1, 'On the Nature of Daylight', 'Max Richter', 1)");
+	expect(shown()).toEqual(['On the Nature of Daylight', 'Max Richter']);
+	db.exec("UPDATE tracks SET shown_title = 'Mine', shown_artist = '' WHERE id = 1; UPDATE tracks SET title = 'Rescanned' WHERE id = 1");
+	expect(shown()).toEqual(['Mine', '']);
+});

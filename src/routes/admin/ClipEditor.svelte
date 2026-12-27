@@ -9,12 +9,12 @@
 	import { player } from './player.svelte.ts';
 	import Poster from './Poster.svelte';
 
-	let { track, clip, day, movie = $bindable(), main, onsaved }: {
-		track: { id: number; title: string; duration: number; guess: string };
+	let { track, clip, day, movie = $bindable(), others, onsaved }: {
+		track: { id: number; title: string; artist: string | null; duration: number; guess: string };
 		clip: { id: number; name: string; start_s: number; end_s: number; movie: Movie } | null;
 		movie: Movie | null;
-		/** Whether the song has other movies too. */
-		main: boolean;
+		/** The song's other movies. */
+		others: Movie[];
 		/** The day this clip is being made for, if any. */
 		day: string | null;
 		onsaved: (clipId: number, day: string | null) => void | Promise<void>;
@@ -33,6 +33,10 @@
 	// svelte-ignore state_referenced_locally
 	let name = $state(clip?.name ?? '');
 	// svelte-ignore state_referenced_locally
+	let title = $state(track.title);
+	// svelte-ignore state_referenced_locally
+	let artist = $state(track.artist ?? '');
+	// svelte-ignore state_referenced_locally
 	let length = $state(track.duration);
 	let start = $state(0);
 	let end = $state(0);
@@ -49,7 +53,8 @@
 		if (long < MIN - 0.01) return `Clips need to be at least ${MIN} seconds. Move the end later or the start earlier.`;
 		return end > length + 0.05 ? `The song ends at ${length.toFixed(1)} seconds.` : '';
 	});
-	const cannotSave = $derived(!movie || !ready || !!problem || saving);
+	const main = $derived(others.length > 0);
+	const cannotSave = $derived(!movie || !title.trim() || !ready || !!problem || saving);
 
 	$effect(() => wavesurfer?.setVolume(volume.gain));
 	$effect(() => { if (player.playing !== null) wavesurfer?.pause(); });
@@ -119,7 +124,7 @@
 		message = '';
 		const res = await fetch('/admin/api/clips', {
 			method: 'POST', headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ trackId: track.id, clipId: clip?.id, name, movie, start, end })
+			body: JSON.stringify({ trackId: track.id, clipId: clip?.id, name, title, artist, movie, start, end })
 		}).catch(() => null);
 		const out = await res?.json().catch(() => null);
 		if (res?.ok) await onsaved(out.id, forDay);
@@ -142,7 +147,7 @@
 	<p class={['rule', problem ? 'bad' : 'dim']} aria-live="polite">{problem || `Clips are ${MIN} to ${MAX} seconds.`}</p>
 </div>
 <div class="fields">
-	<label>Clip name<input class="f" maxlength="80" placeholder="e.g. Big organ buildup" bind:value={name} /></label>
+	<label>Clip name<input class="f" maxlength="80" placeholder="e.g. Big organ buildup" bind:value={name} /><span class="small">Only you see this.</span></label>
 	<div>
 		{#if movie}
 			<div class="label">{main ? 'Main movie' : 'Movie'}</div>
@@ -158,6 +163,24 @@
 		{/if}
 	</div>
 </div>
+<section aria-label="What players see">
+	<h2>What players see when the game ends</h2>
+	<div class="fields">
+		<div class="names">
+			<label>Song title<input class="f" maxlength="200" bind:value={title} /></label>
+			<label>Artist<input class="f" maxlength="200" bind:value={artist} /></label>
+			<p class={['small', { bad: !title.trim() }]}>{title.trim() ? 'Used for every clip from this song, once you save.' : 'Players need to see a song title.'}</p>
+		</div>
+		<div class="result">
+			<Poster path={movie?.poster_path ?? null} large />
+			<div class="grow">
+				<strong>{movie ? `${movie.title}${movie.year ? ` (${movie.year})` : ''}` : 'Pick a movie above'}</strong>
+				<p class="dim">{title.trim()}{artist.trim() ? ` by ${artist.trim()}` : ''}</p>
+				{#if main}<p class="small">Also in: {others.map((m) => m.title).join(', ')}</p>{/if}
+			</div>
+		</div>
+	</div>
+</section>
 {#if message}<p class="bad" role="alert">{message}</p>{/if}
 <div class="save">
 	{#if day}<button class="b go" disabled={cannotSave} onclick={() => save(day)}>Save and play on {weekdayDate(day)}</button>{/if}
@@ -180,5 +203,10 @@
 	.grow { flex: 1; min-width: 0; }
 	.note { margin-top: 8px; }
 	.keep { margin-top: 12px; }
+	h2 { margin-bottom: 14px; }
+	.names { display: flex; flex-direction: column; gap: 12px; }
+	.result { display: flex; gap: 16px; align-items: center; padding: 16px; border: 1px solid #444; overflow-wrap: anywhere; }
+	.result strong { font-size: 20px; }
+	.result p { margin-top: 6px; }
 	.save { display: flex; flex-wrap: wrap; gap: 12px; }
 </style>

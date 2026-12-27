@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
 
 /** The movies a song is in. Each one is a right answer for every clip of that song. */
 function song(id: unknown) {
-	const track = db.prepare('SELECT id, title, artist, path FROM tracks WHERE id = ?').get(Number(id)) as { id: number; title: string; artist: string | null; path: string } | undefined;
+	const track = db.prepare('SELECT t.id, n.title, n.artist, t.path FROM tracks t JOIN song_names n ON n.track_id = t.id WHERE t.id = ?').get(Number(id)) as { id: number; title: string; artist: string | null; path: string } | undefined;
 	return track ?? error(404, 'No such song');
 }
 const isMovie = (m: any): m is Movie => Number.isInteger(m?.id) && !!m.title;
