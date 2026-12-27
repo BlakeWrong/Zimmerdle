@@ -6,8 +6,10 @@
 	import PlayButton from './PlayButton.svelte';
 	import type { PageData } from './$types';
 
-	let { data, track, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject }: {
+	let { data, track, start, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject }: {
 		data: PageData; track: PageData['tracks'][number]; day: string | null; busy: boolean;
+		/** The clip to open first. */
+		start: number | null;
 		onback: () => void;
 		onsaved: (clipId: number, day: string | null) => Promise<void>;
 		ontoggle: (c: AdminClip) => void;
@@ -18,7 +20,8 @@
 		onreject: (m: Movie) => Promise<boolean>;
 	} = $props();
 
-	let editing = $state<number | null>(null); // null while making a new clip
+	// svelte-ignore state_referenced_locally
+	let editing = $state<number | null>(data.clips.some((c) => c.id === start && c.track_id === track.id) ? start : null); // null while making a new clip
 	let deleting = $state<number | null>(null);
 	const clips = $derived(data.clips.filter((c) => c.track_id === track.id));
 	const clip = $derived.by(() => {
@@ -26,7 +29,8 @@
 		return c ? { ...c, movie: movieOf(c) } : null;
 	});
 	/** The movie on the clip being edited, or on the new one. */
-	let movie = $state.raw(usual());
+	// svelte-ignore state_referenced_locally
+	let movie = $state.raw(clip?.movie ?? usual());
 	const others = $derived(track.also.filter((m) => m.id !== movie?.id));
 	function movieOf(c: AdminClip): Movie { return { id: c.movie_id, title: c.movie, year: c.year, poster_path: c.poster_path }; }
 	function usual() { return track.movie ?? (clips[0] ? movieOf(clips[0]) : null); }

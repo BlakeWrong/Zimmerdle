@@ -50,6 +50,7 @@
 		return goto(`/admin${query}`);
 	}
 	const openSong = (id: number, day?: string) => open(`?song=${id}${day ? `&day=${day}` : ''}`);
+	const openClip = (c: AdminClip) => open(`?song=${c.track_id}&clip=${c.id}`);
 
 	// Pick up songs the importer has added since the page was opened.
 	onMount(() => {
@@ -151,7 +152,7 @@
 				onremove={async (id, title) => { if (await send('DELETE', '/admin/api/wanted', { id })) say(`Removed the request for ${title}.`); }} />
 		{:else if song}
 			{#key song.id}
-				<SongPage {data} track={song} day={songDay} {busy} onback={() => open()} onsaved={saved}
+				<SongPage {data} track={song} start={Number(params.get('clip')) || null} day={songDay} {busy} onback={() => open()} onsaved={saved}
 					ontoggle={(c: AdminClip) => send('PATCH', `/admin/api/clips/${c.id}`, { enabled: !c.enabled })}
 					ondelete={async (c: AdminClip) => { player.stop(); if (await send('DELETE', `/admin/api/clips/${c.id}`)) say('Clip deleted.'); }}
 					onadd={(movie) => link(song.id, movie, `${movie.title} added.`)}
@@ -162,7 +163,7 @@
 		{:else if screen === 'song'}
 			<p>That song isn’t in your library anymore. <a href="/admin">Back to schedule</a></p>
 		{:else}
-			<Schedule {data} bind:view={schedule} {busy} onpick={pick} onclip={openSong} onadded={added} onlink={link} />
+			<Schedule {data} bind:view={schedule} {busy} onpick={pick} onclip={openSong} onopen={openClip} onadded={added} onlink={link} />
 		{/if}
 	</main>
 

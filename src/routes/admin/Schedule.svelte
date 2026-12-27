@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { addDays, clipText, formatDate, foundBy, matches, monthDay, range, repeatWarning, songLabel, usage, weekdayDate, weekStart, type ScheduleView } from './clips.ts';
+	import { addDays, type AdminClip, clipText, formatDate, foundBy, matches, monthDay, range, repeatWarning, songLabel, usage, weekdayDate, weekStart, type ScheduleView } from './clips.ts';
 	import type { Movie } from '#lib/server/movies.ts';
 	import PlayButton from './PlayButton.svelte';
 	import Poster from './Poster.svelte';
 	import RequestForm from './RequestForm.svelte';
 	import type { PageData } from './$types';
 
-	let { data, view = $bindable(), busy, onpick, onclip, onadded, onlink }: {
+	let { data, view = $bindable(), busy, onpick, onclip, onopen, onadded, onlink }: {
 		data: PageData; view: ScheduleView; busy: boolean;
 		onpick: (date: string, clipId: number | null, done: string) => void;
 		onclip: (trackId: number, day: string) => void;
+		onopen: (c: AdminClip) => void;
 		onadded: (count: number, downloading: boolean | null) => void;
 		onlink: (trackId: number, movie: Movie, done: string) => Promise<void>;
 	} = $props();
@@ -129,8 +130,10 @@
 			<div class="bar"><h2>{formatDate(view.day, { weekday: wide.current ? 'long' : 'short', month: 'short', day: 'numeric' })}</h2><button class="b" onclick={nextOpen}>Next open day</button></div>
 			{#if current}
 				<div class="current">
-					<Poster path={current.poster_path} large />
-					<div class="grow"><strong>{current.movie}</strong><div>{songLabel(current)}</div><div class="small">{range(current)}{byAutopilot ? ', picked by autopilot' : ''}</div></div>
+					<button class="n row open" aria-label="Open {current.movie}, {songLabel(current)}" onclick={() => onopen(current)}>
+						<Poster path={current.poster_path} large />
+						<span class="text"><strong>{current.movie}</strong><span class="link">{songLabel(current)}</span><span class="small">{range(current)}{byAutopilot ? ', picked by autopilot' : ''}</span></span>
+					</button>
 					<PlayButton clip={current} name="{current.movie}, {songLabel(current)}" />
 				</div>
 				{#if right.length}
@@ -216,6 +219,8 @@
 	.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 	.current { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
 	.current :global(.b) { width: 44px; padding: 0; }
+	.open { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; }
+	.link { text-decoration: underline; }
 	.right { margin-top: 14px; }
 	.right h3 { margin: 0 0 6px; font-weight: 400; }
 	.right ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
