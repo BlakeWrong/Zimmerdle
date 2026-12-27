@@ -2,7 +2,8 @@ import { error, json } from '@sveltejs/kit';
 import { parseFile } from 'music-metadata';
 import { join } from 'node:path';
 import { addMovie, makeMain } from '#lib/server/answers.ts';
-import { db, musicDir, tmdbKey } from '#lib/server/app.ts';
+import { db, musicDir, tmdbKey, today } from '#lib/server/app.ts';
+import { freezePast } from '#lib/server/archive.ts';
 import { suggestMovies } from '#lib/server/appearances.ts';
 import type { Movie } from '#lib/server/movies.ts';
 import type { RequestHandler } from './$types';
@@ -32,6 +33,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
 export const POST: RequestHandler = async ({ request }) => {
 	const { trackId, movie } = await request.json();
+	freezePast(db, today());
 	addMovie(db, song(trackId).id, checked(movie));
 	return json({ ok: true });
 };
@@ -39,6 +41,7 @@ export const POST: RequestHandler = async ({ request }) => {
 /** Make a movie the main one. */
 export const PUT: RequestHandler = async ({ request }) => {
 	const { trackId, movie, previous } = await request.json();
+	freezePast(db, today());
 	makeMain(db, song(trackId).id, checked(movie), isMovie(previous) ? previous : null);
 	return json({ ok: true });
 };
@@ -53,6 +56,7 @@ export const PATCH: RequestHandler = async ({ request }) => {
 
 export const DELETE: RequestHandler = async ({ request }) => {
 	const { trackId, movieId } = await request.json();
+	freezePast(db, today());
 	db.prepare('DELETE FROM track_movies WHERE track_id = ? AND movie_id = ?').run(trackId, movieId);
 	return json({ ok: true });
 };

@@ -7,6 +7,8 @@
 .game ::placeholder { color: #9a9a9a; opacity: 1; }
 .game .dim { color: var(--dim); }
 .game .b { min-height: 46px; padding: 0 14px; background: var(--bg); border: 1px solid var(--line); }
+/* Links that look like buttons */
+.game a.b, .game a.b:hover { display: grid; place-items: center; color: #fff; text-decoration: none; }
 .game .b:hover { background: #2a2a2a; }
 .game .b:disabled { cursor: default; }
 .game .b.go { background: var(--good); border-color: var(--good); }

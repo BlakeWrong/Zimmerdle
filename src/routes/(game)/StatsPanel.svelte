@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Stats } from '#lib/game.ts';
-	let { stats, today }: { stats: Stats; /** Today's row: guesses it took, 0 for a miss, null while unfinished. */ today: number | null } = $props();
+	let { stats, now }: { stats: Stats; /** The row for the day on screen: guesses it took, 0 for a miss, null while unfinished. */ now: number | null } = $props();
 	const totals = $derived([[stats.played, 'Played'], [`${stats.wonPercent}%`, 'Won'], [stats.streak, 'Current streak'], [stats.best, 'Best streak']]);
-	const rows = $derived([...stats.wins.map((n, i) => ({ n, label: String(i + 1), now: today === i + 1 })), { n: stats.missed, label: 'Missed', now: today === 0 }]);
+	const rows = $derived([...stats.wins.map((n, i) => ({ n, label: String(i + 1), now: now === i + 1 })), { n: stats.missed, label: 'Missed', now: now === 0 }]);
 	const most = $derived(Math.max(1, ...rows.map((r) => r.n)));
 </script>
 

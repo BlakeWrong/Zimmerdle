@@ -35,6 +35,8 @@
 	function movieOf(c: AdminClip): Movie { return { id: c.movie_id, title: c.movie, year: c.year, poster_path: c.poster_path }; }
 	function usual() { return track.movie ?? (clips[0] ? movieOf(clips[0]) : null); }
 	const upcoming = (c: AdminClip) => data.schedule.filter((s) => s.clip_id === c.id && s.date >= data.today).length;
+	/** Its day is in the archive, or will be tonight. */
+	const played = (c: AdminClip) => data.schedule.some((s) => s.clip_id === c.id && s.date <= data.today);
 	function edit(id: number | null) {
 		editing = id;
 		movie = clip?.movie ?? usual();
@@ -84,7 +86,7 @@
 										<PlayButton clip={c} {name} />
 										{#if !track.missing}<button class="b" onclick={() => edit(c.id)}>Edit</button>{/if}
 										<button class="b" disabled={busy} onclick={() => ontoggle(c)}>{c.enabled ? 'Disable' : 'Enable'}</button>
-										<button class="b danger" disabled={busy} aria-label="{deleting === c.id ? 'Confirm deleting' : 'Delete'} {name}" onblur={() => { if (deleting === c.id) deleting = null; }} onclick={() => remove(c)}>{deleting === c.id ? 'Confirm' : 'Delete'}</button>
+										{#if !played(c)}<button class="b danger" disabled={busy} aria-label="{deleting === c.id ? 'Confirm deleting' : 'Delete'} {name}" onblur={() => { if (deleting === c.id) deleting = null; }} onclick={() => remove(c)}>{deleting === c.id ? 'Confirm' : 'Delete'}</button>{/if}
 									</div>
 									{#if deleting === c.id && ahead}<p class="small effect" role="status">{ahead === 1 ? 'The day it’s scheduled for goes' : `The ${ahead} days it’s scheduled for go`} back to autopilot.</p>{/if}
 								</td>
@@ -93,6 +95,7 @@
 					</tbody>
 				</table>
 			</div>
+			{#if clips.some(played)}<p class="small note">Clips that have played can’t be deleted, because the archive uses them. Past days keep the cut and movies they had, even if you change the clip.</p>{/if}
 		</div>
 	{/if}
 </div>
@@ -106,5 +109,6 @@
 	.off { color: #9a9a9a; }
 	.actions { display: flex; gap: 8px; justify-content: flex-end; }
 	.effect { margin-top: 6px; text-align: right; }
+	.note { margin-top: 12px; }
 	.hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 </style>

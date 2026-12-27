@@ -1,4 +1,5 @@
 import { shareArtist } from '#lib/artists.ts';
+import { addDays, formatDate, weekday } from '#lib/dates.ts';
 import type { Movie } from '#lib/server/movies.ts';
 
 export interface AdminClip {
@@ -18,6 +19,7 @@ export interface AdminClip {
 	/** Other movies that also count as right. */
 	also: Movie[];
 }
+export { addDays, formatDate };
 export type Scheduled = { date: string; clip_id: number; source: string }[];
 
 /** 95 -> "1:35" */
@@ -25,19 +27,10 @@ export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s
 export const range = (c: AdminClip) => `${clock(c.start_s)}–${clock(c.end_s)}`;
 export const songLabel = (c: AdminClip) => (c.name ? `${c.track}, ${c.name}` : c.track);
 
-// Dates are YYYY-MM-DD; noon UTC keeps them clear of time zone and daylight saving shifts.
-const noon = (date: string) => new Date(`${date}T12:00:00Z`);
-export const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
-	noon(date).toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
 export const monthDay = (date: string) => formatDate(date, { month: 'short', day: 'numeric' });
 export const weekdayDate = (date: string) => formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' });
-export function addDays(date: string, days: number): string {
-	const d = noon(date);
-	d.setUTCDate(d.getUTCDate() + days);
-	return d.toISOString().slice(0, 10);
-}
 /** The Sunday on or before a date. */
-export const weekStart = (date: string) => addDays(date, -noon(date).getUTCDay());
+export const weekStart = (date: string) => addDays(date, -weekday(date));
 
 /** "3 hours", for a number of milliseconds. */
 export function duration(ms: number): string {

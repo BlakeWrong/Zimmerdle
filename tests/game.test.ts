@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { countdown, getStats, parseSave, readHistory, shareText, type Guess, type Saved } from '../src/lib/game';
+import { countdown, getStats, nextUnplayed, parseSave, readHistory, shareText, type Guess, type Saved } from '../src/lib/game';
 import { nextGameIn } from '../src/lib/server/schedule';
 
 const skip: Guess = { title: null, correct: false };
@@ -32,8 +32,8 @@ it('reads only its own saves and ignores damaged ones', () => {
 	expect(parseSave(null)).toBeNull();
 });
 it('shares the result without naming the movie', () => {
-	expect(shareText([skip, no, yes])).toBe('Zimmerdle 3/6\n⬛🟥🟩⬜⬜⬜');
-	expect(shareText(loss.guesses)).toBe('Zimmerdle X/6\n🟥🟥🟥🟥🟥🟥');
+	expect(shareText([skip, no, yes], '2026-12-14')).toBe('Zimmerdle Dec 14, 2026 3/6\n⬛🟥🟩⬜⬜⬜');
+	expect(shareText(loss.guesses, '2027-01-05')).toBe('Zimmerdle Jan 5, 2027 X/6\n🟥🟥🟥🟥🟥🟥');
 });
 it('counts down to local midnight, including when the clocks change', () => {
 	const hours = (iso: string) => Math.round(nextGameIn(new Date(iso)) / 36_000) / 100;
@@ -42,4 +42,20 @@ it('counts down to local midnight, including when the clocks change', () => {
 	expect(hours('2027-03-14T06:00:00Z')).toBe(23);
 	expect(countdown(3_725_000)).toBe('01:02:05');
 	expect(countdown(-5)).toBe('00:00:00');
+});
+it('counts days caught up on later, but never toward a streak', () => {
+	const late = (s: Saved): Saved => ({ ...s, late: true });
+	const history = new Map([['2027-01-01', win(1)], ['2027-01-02', late(win(2))], ['2027-01-03', win(3)], ['2027-01-04', win(3)]]);
+	expect(getStats(history, '2027-01-04')).toEqual({ played: 4, wonPercent: 100, streak: 2, best: 2, wins: [1, 1, 2, 0, 0, 0], missed: 0 });
+	// Losing an old day doesn't end today's streak.
+	expect(getStats(new Map([...history, ['2026-12-20', late(loss)]]), '2027-01-04')).toMatchObject({ played: 5, wonPercent: 80, streak: 2 });
+	expect(parseSave(JSON.stringify(late(loss)))).toMatchObject({ late: true });
+});
+it('offers today, then the nearest earlier day, then a later one', () => {
+	const days = ['2027-01-01', '2027-01-02', '2027-01-03'], today = '2027-01-04';
+	const next = (done: string[], date: string) => nextUnplayed(days, today, new Map(done.map((d) => [d, win(1)])), date);
+	expect(next([], days[1])).toBe(today);
+	expect(next([today], days[1])).toBe(days[0]);
+	expect(next([today, days[0]], days[1])).toBe(days[2]);
+	expect(next([today, ...days], days[1])).toBeNull();
 });

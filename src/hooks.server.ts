@@ -16,7 +16,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 		return new Response('Not found', { status: 404 });
 	}
-	if (onAdminHost && event.route.id === '/')
+	if (onAdminHost && event.route.id === '/(game)')
 		return new Response(null, { status: 302, headers: { location: '/admin' } });
 	return resolve(event);
 };

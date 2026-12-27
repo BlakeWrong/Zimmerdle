@@ -6,17 +6,20 @@ import { saveMovie, type Movie } from './movies';
 export function checkGuess(db: DB, date: string, movieId: unknown): { correct: boolean; answer: Answer } | null {
 	const clip = db
 		.prepare(
-			`SELECT c.id, c.movie_id, n.title AS track, n.artist FROM schedule s
-			 JOIN clips c ON c.id = s.clip_id JOIN song_names n ON n.track_id = c.track_id WHERE s.date = ?`
+			`SELECT c.id, COALESCE(p.movie_id, c.movie_id) AS movie_id, n.title AS track, n.artist FROM schedule s
+			 LEFT JOIN past_days p ON p.date = s.date
+			 JOIN clips c ON c.id = COALESCE(p.clip_id, s.clip_id) JOIN song_names n ON n.track_id = c.track_id WHERE s.date = ?`
 		)
 		.get(date) as { id: number; movie_id: number; track: string; artist: string | null } | undefined;
 	if (!clip) return null;
 	const movies = db
 		.prepare(
-			`SELECT m.id, m.title, m.year, m.poster_path FROM clip_answers a JOIN movies m ON m.id = a.movie_id
-			 WHERE a.clip_id = ? ORDER BY m.id <> ?, m.year, m.title`
+			// What was right on a past day stays right, along with any added since.
+			`SELECT m.id, m.title, m.year, m.poster_path FROM movies m
+			 WHERE m.id IN (SELECT movie_id FROM clip_answers WHERE clip_id = ? UNION SELECT movie_id FROM past_answers WHERE date = ?)
+			 ORDER BY m.id <> ?, m.year, m.title`
 		)
-		.all(clip.id, clip.movie_id) as Movie[];
+		.all(clip.id, date, clip.movie_id) as Movie[];
 	const guessed = movies.find((m) => m.id === movieId);
 	const shown = guessed ?? movies[0]; // the movie they named, or else the clip's own
 	const show = ({ title, year, poster_path }: Movie) => ({ title, year, poster_path });

@@ -68,6 +68,18 @@ CREATE TABLE IF NOT EXISTS track_not_movies (
   movie_id INTEGER NOT NULL,         -- TMDB id; not kept in movies
   PRIMARY KEY (track_id, movie_id)
 );
+-- Each day that's over, as it was played
+CREATE TABLE IF NOT EXISTS past_days (
+  date TEXT PRIMARY KEY,
+  clip_id INTEGER NOT NULL REFERENCES clips(id),
+  movie_id INTEGER NOT NULL REFERENCES movies(id), -- the main movie then
+  file TEXT NOT NULL                 -- the cut it used; a re-cut clip gets a new file
+);
+CREATE TABLE IF NOT EXISTS past_answers (
+  date TEXT NOT NULL REFERENCES past_days(date),
+  movie_id INTEGER NOT NULL REFERENCES movies(id),
+  PRIMARY KEY (date, movie_id)
+);
 -- Every movie that is a right answer for a clip
 CREATE VIEW IF NOT EXISTS clip_answers AS
   SELECT id AS clip_id, movie_id FROM clips
