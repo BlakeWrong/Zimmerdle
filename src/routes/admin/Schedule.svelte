@@ -57,6 +57,18 @@
 			.sort((a, b) => Number(upcoming.has(a.id)) - Number(upcoming.has(b.id)) || (lastPlayed.get(a.id) ?? '').localeCompare(lastPlayed.get(b.id) ?? ''))
 			.map((c) => ({ c, via: foundBy(clipText(c), c.also, query), repeat: repeatWarning(c, data.clips, data.schedule, view.day) }))
 	);
+	/** The same clips by song, in the order of each song's best choice. */
+	const songs = $derived(
+		[...Map.groupBy(choices, (o) => o.c.track_id)].map(([id, group]) => [id, group.toSorted((a, b) => a.c.start_s - b.c.start_s)] as const).map(([id, options]) => ({
+			id, options,
+			films: [...new Set(options.map((o) => o.c.movie))].join(', '),
+			// Said once when it's true whichever clip is picked
+			repeat: options.every((o) => o.repeat === options[0].repeat) ? options[0].repeat : ''
+		}))
+	);
+	/** The song whose clips are showing: the day's own, until another is opened or it's closed. */
+	let toggled = $state<number | null | undefined>();
+	const opened = $derived(toggled === undefined ? current?.track_id : toggled);
 	const usable = $derived(new Set(data.clips.filter((c) => c.enabled).map((c) => c.track_id)));
 	const unclipped = $derived(
 		data.tracks.flatMap((t) => {
@@ -68,6 +80,7 @@
 	function select(date: string) {
 		view.day = date;
 		showAll = false;
+		toggled = undefined;
 		view.query = '';
 		if (!wide.current) scrollTo(0, 0);
 	}
@@ -79,8 +92,12 @@
 		select(date);
 	}
 	const plus = (c: { also: Movie[] }) => `${c.also.length} other right answer${c.also.length === 1 ? '' : 's'}`;
+	const choose = (c: AdminClip) => { toggled = c.track_id; onpick(view.day, c.id, `${c.movie} plays ${weekdayDate(view.day)}.`); };
+	const details = (c: AdminClip) => `${c.name ? `${c.name}, ` : ''}${range(c)}, ${lower(usage(c, data.schedule, today))}`;
 	const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 </script>
+
+{#snippet warning(text: string)}<span class="same warn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5L15.5 14.5H.5zM8 6v4M8 11.5V13" /></svg>{text}</span>{/snippet}
 
 <div class="page">
 	<section aria-label="Schedule">
@@ -151,19 +168,34 @@
 			<div class="search"><label>Choose what plays<input class="f" type="search" placeholder="Search movie, song or clip name" bind:value={view.query} /></label></div>
 			{#if choices.length || unclipped.length}
 				<div class="list">
-					{#each choices as { c, via, repeat } (c.id)}
-						{const on = $derived(c.id === current?.id)}
-						<div class={['item', { on }]}>
-							<button class="n row choice" aria-pressed={on} disabled={busy} onclick={() => onpick(view.day, c.id, `${c.movie} plays ${weekdayDate(view.day)}.`)}>
+					{#each songs as { id, options, films, repeat } (id)}
+						{const c = $derived(options[0].c)}
+						{const many = $derived(options.length > 1)}
+						{const open = $derived(many && opened === id)}
+						{const has = $derived(options.some((o) => o.c.id === current?.id))}
+						<div class={['item', { on: has && !open }]}>
+							<button class="n row choice" aria-pressed={many ? undefined : has} aria-expanded={many ? open : undefined} disabled={busy && !many} onclick={() => (many ? (toggled = open ? null : id) : choose(c))}>
 								<Poster path={c.poster_path} />
-								<span class="text"><strong>{c.movie}</strong><span>{songLabel(c)}</span><span class="small">{range(c)}, {lower(usage(c, data.schedule, today))}</span>
-									{#if via}<span class="small ok">Matches {via}, also right</span>
+								<span class="text"><strong>{c.track}</strong><span>{films}</span><span class="small">{many ? `${options.length} clips${has ? ', one is picked' : ''}` : details(c)}</span>
+									{#if options[0].via}<span class="small ok">Matches {options[0].via}, also right</span>
 									{:else if c.also.length}<span class="small">Also right: {c.also[0].title}{c.also.length > 1 ? ` and ${c.also.length - 1} more` : ''}</span>{/if}
-									{#if repeat}<span class="same warn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5L15.5 14.5H.5zM8 6v4M8 11.5V13" /></svg>{repeat}</span>{/if}
+									{#if repeat}{@render warning(repeat)}{/if}
 								</span>
+								{#if many}<svg class={['chevron', { open }]} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5.5l5 5 5-5" /></svg>{/if}
 							</button>
-							<PlayButton class="n row" clip={c} name="{c.movie}, {songLabel(c)}" />
+							{#if !many}<PlayButton class="n row" clip={c} name="{c.movie}, {songLabel(c)}" />{/if}
 						</div>
+						{#if open}
+							{#each options as { c, repeat: own } (c.id)}
+								{const on = $derived(c.id === current?.id)}
+								<div class={['item clip', { on }]}>
+									<button class="n row choice" aria-pressed={on} disabled={busy} onclick={() => choose(c)}>
+										<span class="text"><span>{c.name || 'Unnamed clip'}</span><span class="small">{range(c)}, {lower(usage(c, data.schedule, today))}</span>{#if own && !repeat}{@render warning(own)}{/if}</span>
+									</button>
+									<PlayButton class="n row" clip={c} name="{c.movie}, {songLabel(c)}" />
+								</div>
+							{/each}
+						{/if}
 					{/each}
 					{#each unclipped as { t, via } (t.id)}
 						<div class="item song">
@@ -237,6 +269,10 @@
 	.text { display: grid; min-width: 0; overflow-wrap: anywhere; }
 	.same { display: flex; gap: 6px; align-items: center; font-size: 14px; }
 	.same svg { flex: none; }
+	.choice .text { flex: 1; }
+	.clip .choice { padding-left: 64px; min-height: 56px; }
+	.chevron { flex: none; margin-right: 10px; }
+	.chevron.open { transform: rotate(180deg); }
 	.song { align-items: center; gap: 12px; padding: 12px 18px; }
 	.missing { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 18px; border-top: 1px solid var(--mid); }
 
