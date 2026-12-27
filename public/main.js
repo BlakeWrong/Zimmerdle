@@ -34,6 +34,39 @@ var app = (function () {
 	const mockedDate = localStorage.getItem('mockedDate');
 	const songsArrayLength = songs.length;
 
+	// SoundCloud tracks get taken down over time. When today's track is gone we
+	// move on to a backup pick, which is the same for everyone on a given date.
+	const MAX_SONG_SKIPS = 10;
+	const isFirstVisit = localStorage.getItem('firstTime') == null;
+
+	function getSongDate() {
+		return mockedDate || new Date().toISOString().split('T')[0];
+	}
+
+	function getSongSkips() {
+		try {
+			const saved = JSON.parse(localStorage.getItem('songSkips'));
+			return saved && saved.date === getSongDate() ? saved.count : 0;
+		} catch (e) {
+			return 0;
+		}
+	}
+
+	function skipUnavailableSong(id) {
+		const count = getSongSkips() + 1;
+		if (count > MAX_SONG_SKIPS) return;
+		// drop the unplayed entry for the missing track so it doesn't affect stats
+		const stats = JSON.parse(localStorage.getItem('userStats')) || [];
+		localStorage.setItem(
+			'userStats',
+			JSON.stringify(stats.filter((e) => e.id !== id || e.guessList.length > 0))
+		);
+		localStorage.setItem('songSkips', JSON.stringify({ date: getSongDate(), count }));
+		// show the how-to-play popup again after the reload
+		if (isFirstVisit) localStorage.removeItem('firstTime');
+		location.reload();
+	}
+
 	const HEARDLE_START_DATE = '2023-12-05';
 
 	const HEARDLE_URL = 'https://www.zimmerdle.app';
@@ -2360,6 +2393,8 @@ var app = (function () {
 				SC.Widget.Events.READY,
 				function () {
 					y.getCurrentSound(function (e) {
+						// null means SoundCloud no longer has this track
+						if (!e) return skipUnavailableSong(h.id);
 						'BLOCK' === e.policy && n(9, (g = !0)),
 							c('updateSong', {
 								currentSong: e,
@@ -9458,11 +9493,9 @@ var app = (function () {
 	}
 
 	function getRandomSongIndex(songs) {
-		// Get today's date as YYYY-MM-DD string
-		function getTodayDate() {
-			return mockedDate || new Date().toISOString().split('T')[0];
-		}
-		const today = getTodayDate();
+		// Today's date as YYYY-MM-DD, plus a suffix if earlier picks were unavailable
+		const skips = getSongSkips();
+		const today = getSongDate() + (skips ? '#' + skips : '');
 
 		// Simple hash function to generate a deterministic value from today's date
 		function hashCode(str) {
