@@ -1,4 +1,4 @@
-import { shareArtist } from '../artists';
+import { artistNames, shareArtist } from '../artists';
 import { baseTitle, claimsMovie, isGeneric, looksLike, namesMovie, normalize } from '../titles';
 import type { DB } from './db';
 
@@ -119,3 +119,17 @@ export async function searchSongs(query: string): Promise<SongResult[]> {
 /** The same recording comes back once for every album it's on; keep the first. */
 export const withoutCopies = (songs: SongResult[]) =>
 	songs.filter((s, i) => songs.findIndex((o) => normalize(o.title) === normalize(s.title) && normalize(o.artist) === normalize(s.artist) && Math.abs((o.duration ?? 0) - (s.duration ?? 0)) <= 2) === i);
+
+/** A sample of a recording from a store's catalog. The length has to match too, so it isn't of another version. */
+export async function storePreview(title: string, artist: string, seconds: number | null): Promise<string | null> {
+	if (!seconds) return null;
+	const name = normalize(title);
+	// "Morricone: The Ecstasy of Gold" and "The Ecstasy of Gold" are the same piece.
+	const same = (other: string) => ` ${name} `.includes(` ${normalize(other)} `) || ` ${normalize(other)} `.includes(` ${name} `);
+	const results = (await Promise.all(artistNames(artist).slice(0, 2).map((who) =>
+		itunes('search', { media: 'music', entity: 'song', limit: '50', term: `${name} ${who}` })))).flat();
+	const match = results
+		.filter((r) => r.previewUrl && same(r.trackName) && shareArtist(r.artistName, artist) && Math.abs(r.trackTimeMillis / 1000 - seconds) <= 2)
+		.sort((a, b) => Math.abs(a.trackTimeMillis / 1000 - seconds) - Math.abs(b.trackTimeMillis / 1000 - seconds))[0];
+	return match?.previewUrl ?? null;
+}

@@ -1,6 +1,6 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { openDb, type DB } from '../src/lib/server/db';
-import { linkWanted, matchWanted, normalize, sameDownload, withoutCopies } from '../src/lib/server/wanted';
+import { linkWanted, matchWanted, normalize, sameDownload, storePreview, withoutCopies } from '../src/lib/server/wanted';
 
 let db: DB;
 beforeEach(() => {
@@ -80,4 +80,15 @@ it('takes a version picked by hand as it is, for every movie waiting on it', () 
 	expect(db.prepare('SELECT movie_id FROM track_movies').pluck().all()).toEqual([2]);
 	linkWanted(db, 3, Number(id));
 	expect(linked()).toEqual([id, id, id]);
+});
+it('finds a sample of the same recording, not another version', async () => {
+	const song = (trackName: string, artistName: string, seconds: number, previewUrl: string) => ({ trackName, artistName, trackTimeMillis: seconds * 1000, previewUrl });
+	vi.stubGlobal('fetch', async () => Response.json({ results: [
+		song('The Ecstasy of Gold', 'Metallica', 173, 'cover'), song('The Ecstasy of Gold', 'Ennio Morricone', 203, 'long'), song('The Ecstasy of Gold', 'Ennio Morricone', 174, 'right'), song('The Trio', 'Ennio Morricone', 173, 'other')
+	] }));
+	const title = 'Morricone: The Ecstasy Of Gold (From "The Good, The Bad And The Ugly")';
+	expect(await storePreview(title, 'Ennio Morricone & Czech National Symphony Orchestra, Prague', 173)).toBe('right');
+	expect(await storePreview(title, 'Ennio Morricone', 90)).toBeNull();
+	expect(await storePreview(title, 'Ennio Morricone', null)).toBeNull();
+	vi.unstubAllGlobals();
 });

@@ -131,7 +131,7 @@ export async function searchVersions(query: string): Promise<Version[]> {
 }
 
 /** "3:05" -> 185 */
-const seconds = (clock: string) => clock.split(':').reduce((total, part) => total * 60 + Number(part), 0) || null;
+export const seconds = (clock: string) => clock.split(':').reduce((total, part) => total * 60 + Number(part), 0) || null;
 
 /** Downloads one version, filed under the song's own name. Returns its job's id. */
 export async function downloadVersion(v: Version, song: SongRequest, haveNamesake: boolean): Promise<string> {

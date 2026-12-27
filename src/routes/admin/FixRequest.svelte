@@ -50,8 +50,8 @@
 		await tick();
 		audio?.play().catch(() => {});
 	}
-	const preview = ({ source, video_id, source_url, title, artist }: Version) =>
-		`/admin/api/wanted/preview?${new URLSearchParams({ source, video_id, source_url: source_url ?? '', title, artist })}`;
+	const preview = ({ source, video_id, source_url, title, artist, duration }: Version) =>
+		play(`/admin/api/wanted/preview?${new URLSearchParams({ source, video_id, source_url: source_url ?? '', title, artist, duration })}`, title);
 	async function fix(body: object, done: string) {
 		[working, message] = [true, ''];
 		const ok = await api('', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: request.id, ...body }) });
@@ -98,7 +98,9 @@
 			{#each versions as v, n (n)}
 				<li class="line">
 					<div class="grow"><strong>{v.title}</strong><div class="small">{details(v.artist, v.album, v.duration, v.quality, v.source)}</div></div>
-					<button class="b" aria-label="Preview {v.title}" onclick={() => play(preview(v), v.title)}>Preview</button>
+					<!-- YouTube blocks playing its videos' sound anywhere else. -->
+					{#if v.source === 'youtube'}<a class="b" href="https://www.youtube.com/watch?v={encodeURIComponent(v.video_id)}" target="_blank" rel="noreferrer" aria-label="Open {v.title} on YouTube" onclick={() => audio?.pause()}>Open on YouTube</a>
+					{:else}<button class="b" aria-label="Preview {v.title}" onclick={() => preview(v)}>Preview</button>{/if}
 					<button class="b" aria-label="Use {v.title}" disabled={working || busy} onclick={() => fix({ version: v }, `Downloading that version of ${request.title}.`)}>Use this one</button>
 				</li>
 			{/each}
@@ -117,5 +119,6 @@
 	li { padding: 10px 14px; }
 	li + li { border-top: 1px solid var(--mid); }
 	audio { display: block; width: 100%; margin-top: 6px; }
+	a.b { text-decoration: none; }
 	audio[hidden] { display: none; }
 </style>
