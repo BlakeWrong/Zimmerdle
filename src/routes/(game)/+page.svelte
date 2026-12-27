@@ -54,7 +54,7 @@
 </svelte:head>
 
 {#if status === 'ready'}
-	{#key date}
+	{#key `${date} ${progress.erased}`}
 		<Game {date} {clip} onfinish={finished} onreset={load}>
 			{#snippet bar(guesses)}
 				<div><div class="dim">Next song in</div><div class="clock" role="timer">{countdown(left)}</div></div>

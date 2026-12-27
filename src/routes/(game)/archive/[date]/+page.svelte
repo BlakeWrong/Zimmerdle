@@ -28,7 +28,7 @@
 {/snippet}
 
 {#if progress.ready}
-	{#key data.date}
+	{#key `${data.date} ${progress.erased}`}
 		<Game date={data.date} clip={data.clip}>
 			{#snippet top()}
 				<nav aria-label="Day">

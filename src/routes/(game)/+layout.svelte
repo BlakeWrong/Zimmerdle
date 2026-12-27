@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { countdown, getStats, hasWon, isOver } from '#lib/game.ts';
 	import Modal from './Modal.svelte';
+	import ResetStats from './ResetStats.svelte';
 	import { setProgress, stored } from './progress.svelte.ts';
 	import ShareButton from './ShareButton.svelte';
 	import StatsPanel from './StatsPanel.svelte';
@@ -68,6 +69,7 @@
 			<StatsPanel stats={getStats(progress.history, data.today)} now={shown && isOver(shown) ? (hasWon(shown.guesses) ? shown.guesses.length : 0) : null} />
 			<div class="days"><p class="dim">Past days count here, but not toward your streaks.</p><a class="b" href="/archive" onclick={closeModal}>See every day</a></div>
 			{#if todays && isOver(todays)}<div class="after"><div><div class="dim">Next song in</div><div class="clock" role="timer">{countdown(progress.left)}</div></div><ShareButton date={data.today} guesses={todays.guesses} main /></div>{/if}
+			<ResetStats />
 		</Modal>
 	{:else if progress.modal === 'help'}
 		<Modal title="How to play" onclose={closeModal}>

@@ -15,6 +15,8 @@ export class Progress {
 	/** Milliseconds until the next song */
 	left = $state(0);
 	nextAt = 0;
+	/** Goes up when everything is erased, so the game on screen starts over too. */
+	erased = $state(0);
 
 	read() {
 		this.history = stored(readHistory) ?? this.history;
@@ -27,6 +29,14 @@ export class Progress {
 	remove(date: string) {
 		this.history = new Map([...this.history].filter(([d]) => d !== date));
 		stored((s) => s.removeItem(saveKey(date)));
+	}
+	/** Forgets every day. Settings such as the volume stay. False when the browser wouldn't. */
+	eraseAll(): boolean {
+		const ok = stored((s) => { for (const date of readHistory(s).keys()) s.removeItem(saveKey(date)); return true; });
+		if (!ok && stored((s) => readHistory(s).size)) return false;
+		this.history = new Map();
+		this.erased++;
+		return true;
 	}
 	countFrom(ms: number) {
 		this.nextAt = Date.now() + ms;
