@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { openDb, type DB } from '../src/lib/server/db';
-import { matchWanted, normalize, withoutCopies } from '../src/lib/server/wanted';
+import { linkWanted, matchWanted, normalize, sameDownload, withoutCopies } from '../src/lib/server/wanted';
 
 let db: DB;
 beforeEach(() => {
@@ -67,4 +67,17 @@ it('accepts the file downloaded for a song when only its title is written differ
 	}
 	matchWanted(db, files);
 	expect(linked().map((id) => id !== null)).toEqual(cases.map((c) => c[6]));
+});
+it('takes a version picked by hand as it is, for every movie waiting on it', () => {
+	const insert = db.prepare("INSERT INTO wanted (movie_id, title, artist, album, import_id, import_line, job_id, chosen) VALUES (?, ?, 'A', '', 'i', ?, ?, ?)");
+	insert.run(1, 'Main Title', 0, 'j', 1); insert.run(2, 'Main Title', 0, 'j', 1); insert.run(1, 'Other', 1, null, 0);
+	expect([sameDownload(db, 1), sameDownload(db, 3)]).toEqual([[1, 2], [3]]);
+	const id = track('Something (From "Jaws")', 'Jaws (Soundtrack)', 'B', 5000);
+	const path = db.prepare('SELECT path FROM tracks').pluck().get() as string;
+	expect(matchWanted(db, new Map([[1, path], [2, path]]))).toHaveLength(2);
+	matchWanted(db); // and it isn't taken back for naming another movie
+	expect(linked()).toEqual([id, id, null]);
+	expect(db.prepare('SELECT movie_id FROM track_movies').pluck().all()).toEqual([2]);
+	linkWanted(db, 3, Number(id));
+	expect(linked()).toEqual([id, id, id]);
 });

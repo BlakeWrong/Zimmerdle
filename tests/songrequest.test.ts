@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { downloadedFiles, downloadState, downloadStates, requestLine, requestSongs } from '../src/lib/server/songrequest';
+import { downloadedFiles, downloadVersion, downloadState, downloadStates, requestLine, requestSongs } from '../src/lib/server/songrequest';
 
 const song = { title: 'Cornfield Chase', artist: 'Hans Zimmer', movie: 'Interstellar' };
 const reply = (body: unknown, status = 200) => {
@@ -56,7 +56,7 @@ it('looks up each song by its place in the batch, and skips batches it cannot re
 		return Response.json({ tracks: [{ status: 'searching', error: null, job_id: null }, { status: 'queued', error: null, job_id: 'j2' }] });
 	}));
 	const states = await downloadStates([
-		{ id: 7, import_id: 'a', import_line: 1 }, { id: 8, import_id: 'a', import_line: 0 }, { id: 9, import_id: 'gone', import_line: 0 }
+		{ id: 7, title: 'S', import_id: 'a', import_line: 1 }, { id: 8, title: 'S', import_id: 'a', import_line: 0 }, { id: 9, title: 'S', import_id: 'gone', import_line: 0 }
 	]);
 	expect(states).toEqual({ 7: { state: 'downloading', error: null }, 8: { state: 'searching', error: null } });
 });
@@ -73,4 +73,24 @@ it('knows which file each request was saved as', async () => {
 	const done = (id: string, error: string | null = null) => ({ id, status: 'completed', error, completed_at: null, final_path: `/music/Singles/${id}.flac` });
 	vi.stubGlobal('fetch', vi.fn(async (url: URL) => Response.json(url.pathname === '/api/jobs' ? { jobs: [done('b'), done('a'), done('c', 'Already exists: x')] } : { tracks: ['a', 'b', 'c'].map((job_id) => ({ status: 'completed', error: null, job_id })) })));
 	expect([...(await downloadedFiles([0, 1, 2].map((n) => ({ id: n + 10, title: 'Main Title', import_id: 'i', import_line: n }))))]).toEqual([[10, 'Singles/a.flac'], [11, 'Singles/b.flac']]);
+});
+it('follows a version picked by hand instead of its batch', async () => {
+	vi.stubEnv('SONG_REQUEST_URL', 'https://songs.test');
+	const mock = vi.fn(async (url: URL) => Response.json({ id: url.pathname.split('/').pop(), status: 'completed', error: url.pathname.endsWith('old') ? 'Already exists: x' : null, completed_at: null, final_path: '/music/S/a.flac' }));
+	vi.stubGlobal('fetch', mock);
+	const song = (id: number, job_id: string) => ({ id, title: 'Song', import_id: 'i', import_line: 0, job_id });
+	expect([...(await downloadedFiles([song(1, 'new'), song(2, 'new'), song(3, 'old')]))]).toEqual([[1, 'S/a.flac'], [2, 'S/a.flac']]);
+	expect(mock.mock.calls.map(([u]) => u.pathname)).toEqual(['/api/jobs/new', '/api/jobs/old']); // each asked once
+});
+it('downloads a version under the song’s own name', async () => {
+	vi.stubEnv('SONG_REQUEST_URL', 'https://songs.test');
+	const mock = reply({ job_id: 'j' });
+	const v = { title: 'Main Title (Live)', artist: 'Chan', album: null, duration: '1:02:05', quality: null, source: 'youtube', video_id: 'x', source_url: null, search_token: 't' };
+	const sent = async (haveNamesake: boolean, album: string | null = null) => {
+		expect(await downloadVersion({ ...v, album }, { title: 'Main Title', artist: 'John Williams', movie: 'Jaws' }, haveNamesake)).toBe('j');
+		return JSON.parse(mock.mock.calls.at(-1)![1].body as string);
+	};
+	expect(await sent(false)).toEqual({ video_id: 'x', source: 'youtube', source_url: null, search_token: 't', selected_duration_secs: 3725, title: 'Main Title from Jaws', artist: 'John Williams', selected_album: null });
+	expect((await sent(true)).selected_album).toBe('Jaws');
+	expect((await sent(true, 'Best Of')).selected_album).toBe('Best Of');
 });

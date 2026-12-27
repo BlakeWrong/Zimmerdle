@@ -15,6 +15,18 @@ export function genericScore(t: { title: string; album: string | null }, movie: 
 	return own && !claimsMovie(t.title, t.album) ? 3 : 0;
 }
 
+/** Marks a request as arrived. A song requested for several movies is right for all of them; the first stays its main movie. */
+export function linkWanted(db: DB, id: number, trackId: number) {
+	db.prepare('UPDATE wanted SET track_id = ? WHERE id = ?').run(trackId, id);
+	db.prepare(`INSERT OR IGNORE INTO track_movies (track_id, movie_id)
+		SELECT track_id, movie_id FROM wanted WHERE track_id = @t AND movie_id <> (SELECT movie_id FROM wanted WHERE track_id = @t ORDER BY id LIMIT 1)`).run({ t: trackId });
+}
+
+/** A request, with any others waiting on the same download: the same song for other movies. */
+export const sameDownload = (db: DB, id: number) =>
+	db.prepare(`SELECT o.id FROM wanted w JOIN wanted o ON o.id = w.id OR (o.track_id IS NULL AND o.import_id = w.import_id AND o.import_line = w.import_line)
+		WHERE w.id = ? ORDER BY o.id`).pluck().all(id) as number[];
+
 /**
  * Link wanted songs to files that have arrived. The title must match, and so must the length if it's known.
  * Generic titles ("Main Title") must also name the movie, or be in `files`: what was downloaded for each request.
@@ -23,30 +35,31 @@ export function genericScore(t: { title: string; album: string | null }, movie: 
 export function matchWanted(db: DB, files = new Map<number, string>()): { title: string; movie: string }[] {
 	// A later download can take the place of a file with the same name. Then the earlier request is open again.
 	const arrived = db.prepare(`SELECT w.id, w.title, m.title AS movie, t.title AS track, t.album FROM wanted w JOIN movies m ON m.id = w.movie_id JOIN tracks t ON t.id = w.track_id
-		WHERE t.path NOT LIKE '%Zimmerdle uploads/%' AND NOT EXISTS (SELECT 1 FROM clips WHERE track_id = t.id)`).all() as { id: number; title: string; movie: string; track: string; album: string | null }[];
+		WHERE NOT w.chosen AND t.path NOT LIKE '%Zimmerdle uploads/%' AND NOT EXISTS (SELECT 1 FROM clips WHERE track_id = t.id)`).all() as { id: number; title: string; movie: string; track: string; album: string | null }[];
 	for (const w of arrived)
 		if (isGeneric(w.title) && claimsMovie(w.track, w.album) && !namesMovie(`${w.track} / ${w.album ?? ''}`, w.movie))
 			db.prepare('UPDATE wanted SET track_id = NULL WHERE id = ?').run(w.id);
 
 	const wanted = db
 		.prepare(
-			`SELECT w.id, w.title, w.artist, w.album, w.duration, w.movie_id, m.title AS movie FROM wanted w
+			`SELECT w.id, w.title, w.artist, w.album, w.duration, w.movie_id, w.job_id, m.title AS movie FROM wanted w
 			 JOIN movies m ON m.id = w.movie_id WHERE w.track_id IS NULL`
 		)
-		.all() as (Row & { movie: string; movie_id: number })[];
+		.all() as (Row & { movie: string; movie_id: number; job_id: string | null })[];
 	if (!wanted.length) return [];
 	const tracks = db.prepare('SELECT id, path, title, artist, album, duration FROM tracks WHERE missing = 0').all() as (Row & { path: string })[];
 	const byTitle = Map.groupBy(tracks, (t) => (isGeneric(t.title) ? baseTitle(t.title) : normalize(t.title)));
-	const link = db.prepare('UPDATE wanted SET track_id = ? WHERE id = ?');
 	const taken = db.prepare('SELECT 1 FROM wanted WHERE track_id = ? AND movie_id <> ?');
-	// A song requested for several movies is right for all of them. The first one stays its main movie.
-	const share = db.prepare(`INSERT OR IGNORE INTO track_movies (track_id, movie_id)
-		SELECT track_id, movie_id FROM wanted WHERE track_id = @id AND movie_id <> (SELECT movie_id FROM wanted WHERE track_id = @id ORDER BY id LIMIT 1)`);
 	const matched: { title: string; movie: string }[] = [];
 	for (const w of wanted) {
 		const generic = isGeneric(w.title);
 		const file = files.get(w.id);
 		const got = file ? tracks.find((t) => t.path === file || t.path.endsWith(`/${file}`)) : undefined;
+		if (got && w.job_id) { // picked by hand
+			linkWanted(db, w.id, got.id);
+			matched.push({ title: w.title, movie: w.movie });
+			continue;
+		}
 		// A file that's only called "Main Title" could still be another movie's.
 		const fits = (t: Row) => shareArtist(t.artist, w.artist) && looksLike(t, w.title)
 			&& (!isGeneric(t.title) || !!genericScore(t, w.movie, true)) && !(isGeneric(t.title) && taken.get(t.id, w.movie_id));
@@ -70,8 +83,7 @@ export function matchWanted(db: DB, files = new Map<number, string>()): { title:
 			.filter((c) => c.score > 0 && c.off <= 4)
 			.sort((a, b) => b.score - a.score || a.off - b.off)[0];
 		if (!best) continue;
-		link.run(best.t.id, w.id);
-		share.run({ id: best.t.id });
+		linkWanted(db, w.id, best.t.id);
 		matched.push({ title: w.title, movie: w.movie });
 	}
 	return matched;

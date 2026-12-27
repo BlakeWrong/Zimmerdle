@@ -3,6 +3,7 @@
 	import type { Movie } from '#lib/server/movies.ts';
 	import type { Download, DownloadState } from '#lib/server/songrequest.ts';
 	import { duration } from './clips.ts';
+	import FixRequest from './FixRequest.svelte';
 	import ImportList from './ImportList.svelte';
 	import Poster from './Poster.svelte';
 	import RequestForm from './RequestForm.svelte';
@@ -27,6 +28,8 @@
 	let downloads = $state.raw<Record<number, Download>>({});
 	let now = $state(Date.now());
 	let importing = $state(false);
+	let fixing = $state<number | null>(null);
+	const FIXABLE: DownloadState[] = ['unmatched', 'failed', 'cancelled', 'review'];
 	let removing = $state<number | null>(null);
 
 	async function check() {
@@ -77,6 +80,8 @@
 							<td><div class="actions">
 								{#if r.track_id !== null}
 									<button class="b go" onclick={() => onclip(r.track_id!)}>Make the clip</button>
+								{:else if FIXABLE.includes(downloads[r.id]?.state)}
+									<button class="b" aria-expanded={fixing === r.id} aria-label="Fix {r.title}" onclick={() => (fixing = fixing === r.id ? null : r.id)}>{fixing === r.id ? 'Close' : 'Fix'}</button>
 								{:else if downloads[r.id]?.state !== 'downloaded'}
 									<label class="b file">Attach file<input type="file" accept={AUDIO} aria-label="Attach an audio file to {r.title}" disabled={busy} onchange={(e) => { onupload(e.currentTarget.files, r.id); e.currentTarget.value = ''; }} /></label>
 								{/if}
@@ -85,6 +90,10 @@
 									onclick={() => { if (removing === r.id) { removing = null; onremove(r.id, r.title); } else removing = r.id; }}>{removing === r.id ? 'Confirm' : 'Remove'}</button>
 							</div></td>
 						</tr>
+						{#if fixing === r.id && r.track_id === null}
+							<tr><td colspan="4"><FixRequest request={r} state={downloads[r.id]?.state} {busy} onattach={(files) => { fixing = null; onupload(files, r.id); }}
+								onfixed={async (text) => { fixing = null; await onimported(text, false); void check(); }} /></td></tr>
+						{/if}
 					{/each}
 				</tbody>
 			</table>

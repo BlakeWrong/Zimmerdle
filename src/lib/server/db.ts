@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS wanted (
   track_id INTEGER REFERENCES tracks(id), -- set once the file has arrived
   import_id TEXT,                    -- Music Grabber's id for the batch it was requested in
   import_line INTEGER,               -- its place in that batch, from 0
+  job_id TEXT,                       -- Music Grabber's id for a version picked by hand, used in place of the batch
+  chosen INTEGER NOT NULL DEFAULT 0, -- the file was picked by hand, so don't second-guess it
   UNIQUE (movie_id, title, album)
 );
 -- Other movies a song is in, besides the one set on each clip
@@ -84,6 +86,9 @@ export function openDb(file: string): DB {
 	// Databases made before downloads were tracked
 	if (!(db.pragma('table_info(wanted)') as { name: string }[]).some((c) => c.name === 'import_id'))
 		db.exec('ALTER TABLE wanted ADD COLUMN import_id TEXT; ALTER TABLE wanted ADD COLUMN import_line INTEGER');
+	// Databases made before a download could be picked by hand
+	if (!(db.pragma('table_info(wanted)') as { name: string }[]).some((c) => c.name === 'job_id'))
+		db.exec('ALTER TABLE wanted ADD COLUMN job_id TEXT; ALTER TABLE wanted ADD COLUMN chosen INTEGER NOT NULL DEFAULT 0');
 	// Databases made before a song could have a main movie
 	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'movie_id'))
 		db.exec('ALTER TABLE tracks ADD COLUMN movie_id INTEGER REFERENCES movies(id)');
