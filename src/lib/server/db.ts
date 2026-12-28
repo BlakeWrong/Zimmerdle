@@ -22,7 +22,9 @@ CREATE TABLE IF NOT EXISTS tracks (
   missing INTEGER NOT NULL DEFAULT 0,
   movie_id INTEGER REFERENCES movies(id), -- main movie, when one was chosen for the whole song
   shown_title TEXT,                  -- what players see, once a clip was saved; rescans leave these alone
-  shown_artist TEXT                  -- '' for nobody
+  shown_artist TEXT,                 -- '' for nobody
+  version_of INTEGER REFERENCES tracks(id), -- the song this file belonged to before another version replaced it
+  version_job TEXT                   -- Music Grabber's id for a version that will replace this file
 );
 CREATE TABLE IF NOT EXISTS clips (
   id INTEGER PRIMARY KEY,
@@ -33,6 +35,7 @@ CREATE TABLE IF NOT EXISTS clips (
   file TEXT NOT NULL UNIQUE,         -- random name, so it can't reveal the answer
   enabled INTEGER NOT NULL DEFAULT 1,
   name TEXT NOT NULL DEFAULT '',     -- the curator's label; never sent to players
+  cut_from TEXT,                     -- path of the file it was cut from, '' if that was overwritten; NULL means the song's own
   CHECK (end_s > start_s)
 );
 CREATE TABLE IF NOT EXISTS schedule (
@@ -109,6 +112,9 @@ export function openDb(file: string): DB {
 	// Databases made before the names players see could be set
 	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'shown_title'))
 		db.exec('ALTER TABLE tracks ADD COLUMN shown_title TEXT; ALTER TABLE tracks ADD COLUMN shown_artist TEXT');
+	// Databases made before a song could change to another file
+	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'version_of'))
+		db.exec('ALTER TABLE tracks ADD COLUMN version_of INTEGER REFERENCES tracks(id); ALTER TABLE tracks ADD COLUMN version_job TEXT; ALTER TABLE clips ADD COLUMN cut_from TEXT');
 	// What to call each song: as set, or else as requested, or else as the file is tagged
 	db.exec(`CREATE VIEW IF NOT EXISTS song_names AS
 		SELECT t.id AS track_id, COALESCE(t.shown_title, w.title, t.title) AS title, COALESCE(t.shown_artist, w.artist, t.artist) AS artist

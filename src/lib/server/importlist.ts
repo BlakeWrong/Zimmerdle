@@ -62,7 +62,7 @@ export async function planImport(db: DB, rows: ListRow[], find: (name: string, y
 
 	type Known = { id: number; title: string; artist: string | null; album?: string | null };
 	const byTitle = <T extends { title: string }>(all: T[]) => Map.groupBy(all, (t) => (isGeneric(t.title) ? baseTitle(t.title) : normalize(t.title)));
-	const tracks = byTitle(db.prepare('SELECT id, title, artist, album FROM tracks WHERE missing = 0').all() as Known[]);
+	const tracks = byTitle(db.prepare('SELECT id, title, artist, album FROM tracks WHERE missing = 0 AND version_of IS NULL').all() as Known[]);
 	const wanted = byTitle(db.prepare('SELECT id, title, artist, movie_id FROM wanted').all() as (Known & { movie_id: number })[]);
 	const has = db.prepare(`SELECT 1 FROM track_movies WHERE track_id = @t AND movie_id = @m UNION SELECT 1 FROM clips WHERE track_id = @t AND movie_id = @m
 		UNION SELECT 1 FROM tracks WHERE id = @t AND movie_id = @m UNION SELECT 1 FROM wanted WHERE track_id = @t AND movie_id = @m`);

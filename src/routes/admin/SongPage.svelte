@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Movie } from '#lib/server/movies.ts';
 	import AlsoIn from './AlsoIn.svelte';
+	import ChangeVersion from './ChangeVersion.svelte';
 	import ClipEditor from './ClipEditor.svelte';
 	import { clock, range, usage, type AdminClip } from './clips.ts';
 	import PlayButton from './PlayButton.svelte';
 	import type { PageData } from './$types';
 
-	let { data, track, start, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject }: {
+	let { data, track, start, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject, onchanged, onattach, onunrequest }: {
 		data: PageData; track: PageData['tracks'][number]; day: string | null; busy: boolean;
 		/** The clip to open first. */
 		start: number | null;
@@ -18,11 +19,18 @@
 		onremove: (m: Movie) => Promise<void>;
 		onmain: (m: Movie, previous: Movie | null) => Promise<boolean>;
 		onreject: (m: Movie) => Promise<boolean>;
+		onchanged: (text: string) => Promise<void>;
+		onattach: (files: FileList | null) => void;
+		/** Drops the requests that brought this song in. */
+		onunrequest: (ids: number[]) => Promise<void>;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	let editing = $state<number | null>(data.clips.some((c) => c.id === start && c.track_id === track.id) ? start : null); // null while making a new clip
 	let deleting = $state<number | null>(null);
+	let removing = $state(false);
+	/** Its rows in the Requests list; there are none once it has a clip. */
+	const requests = $derived(data.requests.filter((r) => r.track_id === track.id));
 	const clips = $derived(data.clips.filter((c) => c.track_id === track.id));
 	const clip = $derived.by(() => {
 		const c = clips.find((c) => c.id === editing);
@@ -52,14 +60,22 @@
 <div class="page">
 	<div>
 		<button class="n back" onclick={onback}>Back to schedule</button>
-		<h1>{track.title}</h1>
+		<div class="top">
+			<h1>{track.title}</h1>
+			{#if requests.length}
+				<button class={['b remove', { danger: removing }]} disabled={busy} aria-label="{removing ? 'Confirm removing' : 'Remove'} {track.title}" onblur={() => (removing = false)}
+					onclick={() => { if (removing) void onunrequest(requests.map((r) => r.id)); removing = !removing; }}>{removing ? 'Confirm' : 'Remove'}</button>
+			{/if}
+		</div>
+		{#if removing}<p class="small effect" role="status">Takes it off your requests. The file stays in your library.</p>{/if}
 		<p class="dim">Your file, which players never see: {[`“${track.file.title}”`, track.file.artist, track.album && `from the album “${track.album}”`, clock(track.duration)].filter(Boolean).join(', ')}</p>
+		<div class="version"><ChangeVersion {track} clips={clips.length} {busy} {onchanged} {onattach} /></div>
 	</div>
 
 	{#if track.missing}
-		<p class="warn">This song’s file is gone from your music folder, so its clips can’t be changed. The ones below still play.</p>
+		<p class="warn">This song’s file is gone from your music folder, so its clips can’t be changed. {clips.length ? 'The ones below still play. ' : ''}Change the version to give it a new file.</p>
 	{:else}
-		{#key clip?.id}
+		{#key `${clip?.id} ${track.file_id}`}
 			<ClipEditor {track} {clip} {day} bind:movie {others} onsaved={async (id, forDay) => { await onsaved(id, forDay); if (!forDay) editing = id; }} />
 		{/key}
 	{/if}
@@ -78,7 +94,7 @@
 							{const name = $derived(c.name || 'Unnamed clip')}
 							{const ahead = $derived(upcoming(c))}
 							<tr class={{ off: !c.enabled }}>
-								<td>{name}{#if c.id === editing}<div class="small ok">Editing now</div>{/if}</td>
+								<td>{name}{#if c.id === editing}<div class="small ok">Editing now</div>{/if}{#if c.outdated}<div class="small warn">Still the old version</div>{/if}</td>
 								<td>{range(c)}</td>
 								<td class="dim">{c.enabled ? usage(c, data.schedule, data.today) : 'Disabled'}</td>
 								<td>
@@ -102,8 +118,11 @@
 
 <style>
 	.page { display: flex; flex-direction: column; gap: 24px; max-width: 1100px; }
+	.version { margin-top: 12px; }
 	.back { min-height: 44px; text-decoration: underline; }
-	h1 { margin-top: 4px; font-size: 28px; line-height: 1.2; }
+	.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+	.remove { min-width: 86px; }
+	h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; margin-top: 4px; font-size: 28px; line-height: 1.2; }
 	.bar { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin: 8px 0 14px; }
 	table { min-width: 760px; }
 	.off { color: #9a9a9a; }

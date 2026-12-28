@@ -7,11 +7,12 @@ import { pipeline } from 'node:stream/promises';
 import { db, musicDir } from '#lib/server/app.ts';
 import { isAudio } from '#lib/server/audio.ts';
 import { importFresh } from '#lib/server/importer.ts';
+import { useVersion } from '#lib/server/versions.ts';
 import type { RequestHandler } from './$types';
 
 const FOLDER = 'Zimmerdle uploads';
 
-/** Save an audio file into the music folder. ?wanted=ID ties it to that request whatever its tags say. */
+/** Save an audio file into the music folder. ?wanted=ID ties it to that request whatever its tags say, and ?track=ID makes it that song's file. */
 export const PUT: RequestHandler = async ({ url, request }) => {
 	const name = basename((url.searchParams.get('name') ?? '').replace(/\\/g, '/')).replace(/[\x00-\x1f<>:"|?*]/g, '_');
 	if (!isAudio(name) || name.startsWith('.')) error(400, 'not a supported audio file');
@@ -44,5 +45,7 @@ export const PUT: RequestHandler = async ({ url, request }) => {
 	}
 	const wanted = Number(url.searchParams.get('wanted'));
 	if (wanted) db.prepare('UPDATE wanted SET track_id = ? WHERE id = ?').run(track.id, wanted);
-	return json({ trackId: track.id });
+	const song = Number(url.searchParams.get('track'));
+	if (song && !useVersion(db, song, track.id)) error(409, 'was added, but couldn’t replace that song’s file');
+	return json({ trackId: song || track.id });
 };

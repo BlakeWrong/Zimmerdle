@@ -1,6 +1,7 @@
 import { db, musicDir } from './app';
 import { scanLibrary } from './audio';
 import { downloadedFiles, type Requested } from './songrequest';
+import { takeVersions } from './versions';
 import { matchWanted } from './wanted';
 
 const EVERY_MS = Number(process.env.IMPORT_EVERY_SECONDS ?? 60) * 1000;
@@ -11,6 +12,7 @@ let running: Promise<Result> | null = null;
 export function importMusic(settleMs = 0): Promise<Result> {
 	running ??= (async () => {
 		const scan = await scanLibrary(db, musicDir, settleMs);
+		await takeVersions(db);
 		const open = db.prepare('SELECT id, title, import_id, import_line, job_id FROM wanted WHERE track_id IS NULL AND (import_id IS NOT NULL OR job_id IS NOT NULL)').all() as Requested[];
 		const matched = matchWanted(db, await downloadedFiles(open));
 		if (matched.length) void notify('Songs ready to clip', matched);

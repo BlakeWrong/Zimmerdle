@@ -3,7 +3,7 @@ import { isGeneric, withMovie } from '../titles';
 export interface SongRequest { title: string; artist: string | null; movie: string }
 
 /** Many movies have a "Main Title", so say which one. */
-export const searchTitle = (title: string, movie: string) => (isGeneric(title) ? withMovie(title, movie) : title);
+export const searchTitle = (title: string, movie: string) => (isGeneric(title) && movie ? withMovie(title, movie) : title);
 
 /** One "Artist - Title" line, the only form Music Grabber accepts. It ignores lines over 200 characters. */
 export function requestLine({ title, artist, movie }: SongRequest): string {

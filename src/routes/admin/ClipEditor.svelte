@@ -11,7 +11,7 @@
 
 	let { track, clip, day, movie = $bindable(), others, onsaved }: {
 		track: { id: number; title: string; artist: string | null; duration: number; guess: string };
-		clip: { id: number; name: string; start_s: number; end_s: number; movie: Movie } | null;
+		clip: { id: number; name: string; start_s: number; end_s: number; outdated: number | null; movie: Movie } | null;
 		movie: Movie | null;
 		/** The song's other movies. */
 		others: Movie[];
@@ -56,6 +56,7 @@
 	const main = $derived(others.length > 0);
 	const cannotSave = $derived(!movie || !title.trim() || !ready || !!problem || saving);
 
+	const pause = () => wavesurfer?.pause();
 	$effect(() => wavesurfer?.setVolume(volume.gain));
 	$effect(() => { if (player.playing !== null) wavesurfer?.pause(); });
 
@@ -68,12 +69,14 @@
 		wavesurfer = ws;
 		ws.on('ready', (seconds) => {
 			length = seconds;
-			const from = clip?.start_s ?? loudestStart(ws.getDecodedData(), seconds);
-			region = regions.addRegion({ start: from, end: Math.min(seconds, clip?.end_s ?? from + MAX), minLength: MIN, maxLength: MAX, color: 'rgba(76, 175, 80, .45)' });
+			// Another version of the song can be too short for the clip's times.
+			const kept = clip && clip.start_s <= seconds - MIN ? clip : null;
+			const from = kept?.start_s ?? loudestStart(ws.getDecodedData(), seconds);
+			region = regions.addRegion({ start: from, end: Math.min(seconds, kept?.end_s ?? from + MAX), minLength: MIN, maxLength: MAX, color: 'rgba(76, 175, 80, .45)' });
 			({ start, end } = region);
 			ready = true;
 		});
-		ws.on('play', () => (playing = true));
+		ws.on('play', () => { playing = true; player.take(pause); });
 		ws.on('pause', () => (playing = false));
 		ws.on('error', () => (message = "This file couldn't be played in the browser."));
 		regions.on('region-update', (r) => ({ start, end } = r));
@@ -133,6 +136,7 @@
 	}
 </script>
 
+{#if clip?.outdated}<p class="warn">This clip still plays the song’s old version. The same times can land on a different part of the new one, so play it, move the block if you need to, then save.</p>{/if}
 <div>
 	<div class="wave" bind:this={wave}></div>
 	<div class="ends small"><span>0:00</span><span>{ready ? 'Drag the green block to move it, or an edge to resize it' : message ? '' : 'Loading the song…'}</span><span>{clock(length)}</span></div>

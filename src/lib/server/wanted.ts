@@ -18,6 +18,7 @@ export function genericScore(t: { title: string; album: string | null }, movie: 
 /** Marks a request as arrived. A song requested for several movies is right for all of them; the first stays its main movie. */
 export function linkWanted(db: DB, id: number, trackId: number) {
 	db.prepare('UPDATE wanted SET track_id = ? WHERE id = ?').run(trackId, id);
+	db.prepare('UPDATE tracks SET version_of = NULL WHERE id = ?').run(trackId); // now a song in its own right
 	db.prepare(`INSERT OR IGNORE INTO track_movies (track_id, movie_id)
 		SELECT track_id, movie_id FROM wanted WHERE track_id = @t AND movie_id <> (SELECT movie_id FROM wanted WHERE track_id = @t ORDER BY id LIMIT 1)`).run({ t: trackId });
 }
@@ -47,7 +48,7 @@ export function matchWanted(db: DB, files = new Map<number, string>()): { title:
 		)
 		.all() as (Row & { movie: string; movie_id: number; job_id: string | null })[];
 	if (!wanted.length) return [];
-	const tracks = db.prepare('SELECT id, path, title, artist, album, duration FROM tracks WHERE missing = 0').all() as (Row & { path: string })[];
+	const tracks = db.prepare('SELECT id, path, title, artist, album, duration FROM tracks WHERE missing = 0 AND version_of IS NULL').all() as (Row & { path: string })[];
 	const byTitle = Map.groupBy(tracks, (t) => (isGeneric(t.title) ? baseTitle(t.title) : normalize(t.title)));
 	const taken = db.prepare('SELECT 1 FROM wanted WHERE track_id = ? AND movie_id <> ?');
 	const matched: { title: string; movie: string }[] = [];

@@ -96,14 +96,14 @@
 		const r = await send('POST', '/admin/api/scan');
 		if (r) say(`Found ${r.found} songs, ${r.updated} new or changed${r.failed.length ? `, ${r.failed.length} unreadable: ${r.failed.join(', ')}` : ''}.`, r.failed.length > 0);
 	}
-	async function upload(list: FileList | null, requestId?: number) {
+	async function upload(list: FileList | null, { requestId, trackId }: { requestId?: number; trackId?: number } = {}) {
 		const files = [...(list ?? [])]; // the input is cleared right after this
 		if (!files.length || busy) return;
 		busy = true;
 		const failed: string[] = [];
 		for (const [i, file] of files.entries()) {
 			say(`Uploading ${files.length > 1 ? `${i + 1} of ${files.length}: ` : ''}${file.name}`, false, true);
-			const query = new URLSearchParams({ name: file.name, ...(requestId ? { wanted: String(requestId) } : {}) });
+			const query = new URLSearchParams({ name: file.name, ...(requestId ? { wanted: String(requestId) } : {}), ...(trackId ? { track: String(trackId) } : {}) });
 			const res = await fetch(`/admin/api/upload?${query}`, { method: 'PUT', body: file, headers: { 'content-type': 'application/octet-stream' } }).catch(() => null);
 			if (!res?.ok) failed.push(`${file.name} (${(await res?.json().catch(() => null))?.message ?? 'upload failed'})`);
 		}
@@ -148,13 +148,20 @@
 
 	<main>
 		{#if screen === 'requests'}
-			<Requests {data} {seed} {busy} onadded={added} onlink={link} onupload={upload} onscan={scan} onimported={async (text, bad) => { await invalidateAll(); say(text, bad); }} onclip={(id) => openSong(id)}
+			<Requests {data} {seed} {busy} onadded={added} onlink={link} onupload={(files, requestId) => upload(files, { requestId })} onscan={scan} onimported={async (text, bad) => { await invalidateAll(); say(text, bad); }} onclip={(id) => openSong(id)}
 				onremove={async (id, title) => { if (await send('DELETE', '/admin/api/wanted', { id })) say(`Removed the request for ${title}.`); }} />
 		{:else if song}
 			{#key song.id}
 				<SongPage {data} track={song} start={Number(params.get('clip')) || null} day={songDay} {busy} onback={() => open()} onsaved={saved}
 					ontoggle={(c: AdminClip) => send('PATCH', `/admin/api/clips/${c.id}`, { enabled: !c.enabled })}
 					ondelete={async (c: AdminClip) => { player.stop(); if (await send('DELETE', `/admin/api/clips/${c.id}`)) say('Clip deleted.'); }}
+					onunrequest={async (ids) => {
+						const { title } = song;
+						for (const id of ids) if (!(await send('DELETE', '/admin/api/wanted', { id }))) return;
+						await open('?view=requests');
+						say(`Removed the request for ${title}.`);
+					}}
+					onattach={(files) => upload(files, { trackId: song.id })} onchanged={async (text) => { await invalidateAll(); say(text); }}
 					onadd={(movie) => link(song.id, movie, `${movie.title} added.`)}
 					onmain={async (movie, previous) => { const ok = !!(await send('PUT', '/admin/api/also', { trackId: song.id, movie, previous })); if (ok) say(`${movie.title} is now the main movie.`); return ok; }}
 					onreject={async (movie) => !!(await send('PATCH', '/admin/api/also', { trackId: song.id, movieId: movie.id }))}

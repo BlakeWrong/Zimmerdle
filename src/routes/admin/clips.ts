@@ -11,6 +11,8 @@ export interface AdminClip {
 	enabled: number;
 	start_s: number;
 	end_s: number;
+	/** Set when it was cut from a version of the song that has been replaced. */
+	outdated: number | null;
 	movie: string;
 	year: number | null;
 	poster_path: string | null;
