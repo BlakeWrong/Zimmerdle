@@ -42,6 +42,10 @@
 	let end = $state(0);
 	let ready = $state(false);
 	let playing = $state(false);
+	/** What's playing, or was last: the clip alone, or the song. */
+	let mode = $state<'clip' | 'song'>('clip');
+	/** Where the song was left, so hearing the clip in between doesn't lose the place. */
+	let place = $state(0);
 	let saving = $state(false);
 	let message = $state('');
 
@@ -78,6 +82,16 @@
 		});
 		ws.on('play', () => { playing = true; player.take(pause); });
 		ws.on('pause', () => (playing = false));
+		ws.on('timeupdate', (t) => { if (mode === 'song') place = t; });
+		ws.on('finish', () => (place = 0));
+		ws.on('interaction', jump);
+		// Clicks on the block don't reach the waveform.
+		regions.on('region-clicked', (_, e) => {
+			const { left, width } = ws.getWrapper().getBoundingClientRect();
+			const to = ((e.clientX - left) / width) * length;
+			ws.setTime(to);
+			jump(to);
+		});
 		ws.on('error', () => (message = "This file couldn't be played in the browser."));
 		regions.on('region-update', (r) => ({ start, end } = r));
 		regions.on('region-updated', (r) => ({ start, end } = r));
@@ -112,10 +126,29 @@
 		else end = value;
 		if (!problem) region.setOptions({ start, end });
 	}
-	function play() {
-		if (playing) { wavesurfer?.pause(); return; }
+	function playClip() {
+		if (playing && mode === 'clip') { pause(); return; }
 		player.stop();
+		mode = 'clip';
 		region?.play(true);
+	}
+	function playSong() {
+		if (playing && mode === 'song') pause();
+		else playFrom(place);
+	}
+	function playFrom(time: number) {
+		player.stop();
+		const go = () => { mode = 'song'; wavesurfer?.setTime(time); void wavesurfer?.play(); };
+		if (!playing) { go(); return; }
+		// The clip's stopping point is only forgotten once it has paused.
+		wavesurfer?.once('pause', go);
+		pause();
+	}
+	/** The waveform was clicked. */
+	function jump(time: number) {
+		place = time;
+		if (playing && mode === 'clip') playFrom(time);
+		else mode = 'song';
 	}
 	async function change() {
 		[previous, movie, query] = [movie, null, ''];
@@ -139,11 +172,12 @@
 {#if clip?.outdated}<p class="warn">This clip still plays the song’s old version. The same times can land on a different part of the new one, so play it, move the block if you need to, then save.</p>{/if}
 <div>
 	<div class="wave" bind:this={wave}></div>
-	<div class="ends small"><span>0:00</span><span>{ready ? 'Drag the green block to move it, or an edge to resize it' : message ? '' : 'Loading the song…'}</span><span>{clock(length)}</span></div>
+	<div class="ends small"><span>0:00</span><span>{ready ? 'Click anywhere to jump there. Drag the green block to move it, or an edge to resize it.' : message ? '' : 'Loading the song…'}</span><span>{clock(length)}</span></div>
 </div>
 <div>
 	<div class="times">
-		<button class="b" onclick={play} disabled={!ready || !!problem}>{playing ? 'Pause clip' : 'Play clip'}</button>
+		<button class="b" onclick={playClip} disabled={!ready || !!problem}>{playing && mode === 'clip' ? 'Pause clip' : 'Play clip'}</button>
+		<button class="b" onclick={playSong} disabled={!ready}>{playing && mode === 'song' ? 'Pause song' : 'Play song'}<span class="at small">{clock(place)}</span></button>
 		<label>Start (seconds)<input class="f" type="number" step="0.5" min="0" disabled={!ready} value={start.toFixed(1)} onchange={(e) => type('start', e.currentTarget.valueAsNumber)} /></label>
 		<label>End (seconds)<input class="f" type="number" step="0.5" min="0" disabled={!ready} value={end.toFixed(1)} onchange={(e) => type('end', e.currentTarget.valueAsNumber)} /></label>
 		{#if ready}<div class="span">{clock(start)}–{clock(end)}, {(end - start).toFixed(1)} seconds</div>{/if}
@@ -197,6 +231,7 @@
 	.wave :global(::part(region-handle)) { width: 6px !important; background: #4caf50; border: 0 !important; border-radius: 0 !important; }
 	.ends { display: flex; justify-content: space-between; gap: 12px; padding-top: 6px; text-align: center; }
 	.times { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; }
+	.at { min-width: 36px; margin-left: 8px; text-align: right; font-variant-numeric: tabular-nums; }
 	.times input { width: 130px; }
 	.span { min-height: 44px; display: flex; align-items: center; }
 	.rule { margin-top: 12px; }
