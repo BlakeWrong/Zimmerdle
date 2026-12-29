@@ -1,5 +1,6 @@
 import type { Handle } from '@sveltejs/kit/hooks';
-import { adminEnabled, adminHost } from '#lib/server/app.ts';
+import { movePage } from '#lib/move.ts';
+import { adminEnabled, adminHost, gameUrl, oldHosts } from '#lib/server/app.ts';
 import { startImporter } from '#lib/server/importer.ts';
 
 if (adminEnabled) startImporter();
@@ -18,5 +19,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	if (onAdminHost && event.route.id === '/(game)')
 		return new Response(null, { status: 302, headers: { location: '/admin' } });
+	// Pages only: a tab that was open on the old address can still finish its game.
+	const { url, request, route } = event;
+	if (oldHosts.has(url.host.toLowerCase()) && request.method === 'GET' && !event.isDataRequest && !/^\/(api|clips)\//.test(route.id ?? ''))
+		return new Response(movePage(new URL(gameUrl).origin + url.pathname + url.search), {
+			headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+		});
 	return resolve(event);
 };
