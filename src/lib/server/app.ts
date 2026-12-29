@@ -16,7 +16,7 @@ export const adminEnabled = env.ADMIN_ENABLED === '1';
 /** The one host name admin is served on. Without it, admin works on any, which is only for development. */
 export const adminHost = env.ADMIN_HOST?.toLowerCase() ?? '';
 export const gameUrl = env.GAME_URL || '/';
-/** Host names the game used to be on. Visitors to them are sent to GAME_URL with their results. */
+/** Host names the game used to be on. Visitors to them are sent to GAME_URL. */
 export const oldHosts = new Set(gameUrl === '/' ? [] : (env.OLD_HOSTS ?? '').toLowerCase().split(',').map((h) => h.trim())
 	.filter((h) => h && h !== adminHost && h !== new URL(gameUrl).host));
 export const db = openDb(join(dataDir, 'zimmerdle.db'));
