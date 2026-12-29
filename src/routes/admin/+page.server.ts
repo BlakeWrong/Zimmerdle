@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { db, gameUrl, today } from '#lib/server/app.ts';
+import { db, gameUrl, tmdbKey, today } from '#lib/server/app.ts';
+import { findFranchises, songFranchises } from '#lib/server/franchises.ts';
 import type { PageServerLoad } from './$types';
 import type { AdminClip, Scheduled } from './clips.ts';
 import { movieFromAlbum, type Movie } from '#lib/server/movies.ts';
@@ -7,8 +8,11 @@ import { movieFromAlbum, type Movie } from '#lib/server/movies.ts';
 interface Track { id: number; title: string; artist: string | null; file_title: string; file_artist: string | null; album: string | null; duration: number; missing: number; path: string; mtime: number; version_job: string | null; clips: number; movie_id: number | null; movie_title: string | null; movie_year: number | null; movie_poster: string | null }
 interface Request { id: number; title: string; movie_id: number; requested_at: string; track_id: number | null; movie: string; poster_path: string | null }
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.adminBlocked) error(404, 'Not Found');
+	const song = Number(url.searchParams.get('song'));
+	// So its franchise is there on opening. If the lookup is slow, it shows up on a later refresh.
+	if (song) await Promise.race([findFranchises(db, tmdbKey, { song }).catch(() => {}), new Promise((done) => setTimeout(done, 1500))]);
 	// A song whose file has gone is kept while it has clips, so those can still be managed.
 	const tracks = db
 		.prepare(
@@ -31,7 +35,7 @@ export const load: PageServerLoad = ({ locals }) => {
 		)
 		.all() as Omit<AdminClip, 'also'>[];
 	const also = Map.groupBy(
-		db.prepare('SELECT tm.track_id, m.* FROM track_movies tm JOIN movies m ON m.id = tm.movie_id ORDER BY m.title').all() as (Movie & { track_id: number })[],
+		db.prepare('SELECT tm.track_id, m.id, m.title, m.year, m.poster_path FROM track_movies tm JOIN movies m ON m.id = tm.movie_id ORDER BY m.title').all() as (Movie & { track_id: number })[],
 		(m) => m.track_id
 	);
 	const others = (trackId: number): Movie[] => (also.get(trackId) ?? []).map(({ track_id, ...m }) => m);
@@ -46,6 +50,8 @@ export const load: PageServerLoad = ({ locals }) => {
 		.all() as Request[];
 	return {
 		clips: clips.map((c): AdminClip => ({ ...c, also: others(c.track_id).filter((m) => m.id !== c.movie_id) })),
+		/** Of the song that's open */
+		franchises: songFranchises(db, song),
 		requests, gameUrl, today: today(),
 		schedule: db.prepare('SELECT date, clip_id, source FROM schedule').all() as Scheduled,
 		tracks: tracks.map((t) => ({

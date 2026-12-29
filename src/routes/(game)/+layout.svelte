@@ -78,6 +78,8 @@
 				<p>Listen to the clip, then search for the movie you think it’s from. If a song is in several movies, any of them counts.</p>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9h19v6h-19zM6 9v6M11 9v6" /><path d="M2.5 9H11v6H2.5z" fill="#8fd97b" fill-opacity=".35" /></svg>
 				<p>Every skip or wrong guess unlocks more of the clip, from 2 seconds up to 30.</p>
+				<svg class="near" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5h17v13h-17zM7 13c1.7-3 3.4-3 5-1.200s3.300 1.800 5-1.200" /></svg>
+				<p>A yellow guess is close: right franchise, wrong movie. It still uses up a try.</p>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10V10a5 5 0 0 1-10 0zM7 5.5H3.5V7A3.5 3.5 0 0 0 7 10.5M17 5.5h3.5V7a3.5 3.5 0 0 1-3.5 3.5M12 15v5M8 20.5h8" /></svg>
 				<p>You get six tries. Name it in as few as you can, then share your score.</p>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 2.5v5M16 2.5v5" /></svg>
@@ -116,6 +118,7 @@
 	footer { padding: 0 16px 20px; text-align: center; font-size: 13px; color: var(--dim); }
 	.help { display: grid; grid-template-columns: 34px 1fr; gap: 20px 16px; align-items: center; }
 	.help svg { width: 34px; height: 34px; fill: none; stroke: #8fd97b; stroke-width: 1.5; }
+	.help .near { stroke: var(--near); }
 	.wide { width: 100%; margin-top: 24px; }
 	.about { display: flex; flex-direction: column; gap: 14px; }
 	.credit { border-top: 1px solid var(--mid); padding-top: 14px; font-size: 15px; }

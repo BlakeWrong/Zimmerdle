@@ -88,6 +88,25 @@ CREATE VIEW IF NOT EXISTS clip_answers AS
   SELECT id AS clip_id, movie_id FROM clips
   UNION SELECT c.id, tm.movie_id FROM clips c JOIN track_movies tm ON tm.track_id = c.track_id;
 CREATE INDEX IF NOT EXISTS schedule_clip ON schedule(clip_id);
+-- Groups of movies. Guessing one from the song's group is a near miss.
+CREATE TABLE IF NOT EXISTS franchises (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  tmdb_id INTEGER UNIQUE,            -- its collection on TMDB; NULL when made by hand
+  checked_at TEXT                    -- when it was last filled in from there
+);
+CREATE TABLE IF NOT EXISTS franchise_movies (
+  franchise_id INTEGER NOT NULL REFERENCES franchises(id),
+  movie_id INTEGER NOT NULL REFERENCES movies(id),
+  removed INTEGER NOT NULL DEFAULT 0, -- taken out by hand; kept so an update doesn't add it again
+  PRIMARY KEY (franchise_id, movie_id)
+);
+-- A song's groups when they're chosen by hand (tracks.franchise_manual)
+CREATE TABLE IF NOT EXISTS track_franchises (
+  track_id INTEGER NOT NULL REFERENCES tracks(id),
+  franchise_id INTEGER NOT NULL REFERENCES franchises(id),
+  PRIMARY KEY (track_id, franchise_id)
+);
 `;
 
 export function openDb(file: string): DB {
@@ -119,5 +138,17 @@ export function openDb(file: string): DB {
 	db.exec(`CREATE VIEW IF NOT EXISTS song_names AS
 		SELECT t.id AS track_id, COALESCE(t.shown_title, w.title, t.title) AS title, COALESCE(t.shown_artist, w.artist, t.artist) AS artist
 		FROM tracks t LEFT JOIN wanted w ON w.id = (SELECT MIN(id) FROM wanted WHERE track_id = t.id)`);
+	// Databases made before franchises
+	if (!(db.pragma('table_info(tracks)') as { name: string }[]).some((c) => c.name === 'franchise_manual'))
+		db.exec('ALTER TABLE tracks ADD COLUMN franchise_manual INTEGER NOT NULL DEFAULT 0; ALTER TABLE movies ADD COLUMN collection_id INTEGER; ALTER TABLE movies ADD COLUMN checked_at TEXT');
+	// The movies each song is in; before it has a clip, the one it's expected to be for
+	db.exec(`CREATE VIEW IF NOT EXISTS song_movies AS
+		SELECT track_id, movie_id FROM clips UNION SELECT track_id, movie_id FROM track_movies
+		UNION SELECT t.id, COALESCE(t.movie_id, w.movie_id) FROM tracks t LEFT JOIN wanted w ON w.id = (SELECT MIN(id) FROM wanted WHERE track_id = t.id)
+			WHERE COALESCE(t.movie_id, w.movie_id) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM clips WHERE track_id = t.id);
+		CREATE VIEW IF NOT EXISTS song_franchises AS
+		SELECT tf.track_id, tf.franchise_id FROM track_franchises tf JOIN tracks t ON t.id = tf.track_id WHERE t.franchise_manual = 1
+		UNION SELECT s.track_id, f.id FROM song_movies s JOIN tracks t ON t.id = s.track_id JOIN movies m ON m.id = s.movie_id
+			JOIN franchises f ON f.tmdb_id = m.collection_id WHERE t.franchise_manual = 0`);
 	return db;
 }

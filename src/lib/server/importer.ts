@@ -1,5 +1,6 @@
-import { db, musicDir } from './app';
+import { db, musicDir, tmdbKey } from './app';
 import { scanLibrary } from './audio';
+import { findFranchises } from './franchises';
 import { downloadedFiles, type Requested } from './songrequest';
 import { takeVersions } from './versions';
 import { matchWanted } from './wanted';
@@ -47,6 +48,7 @@ export function startImporter() {
 			if (message !== lastError) console.error('music import failed:', message);
 			lastError = message;
 		}
+		await findFranchises(db, tmdbKey).catch((e) => console.error('franchise lookup failed:', e.message)); // the rest wait for the next round
 		state.zimmerdleImporter = setTimeout(tick, EVERY_MS);
 		state.zimmerdleImporter.unref();
 	};

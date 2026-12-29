@@ -4,10 +4,11 @@
 	import ChangeVersion from './ChangeVersion.svelte';
 	import ClipEditor from './ClipEditor.svelte';
 	import { clock, range, usage, type AdminClip } from './clips.ts';
+	import Franchises from './Franchises.svelte';
 	import PlayButton from './PlayButton.svelte';
 	import type { PageData } from './$types';
 
-	let { data, track, start, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject, onchanged, onattach, onunrequest }: {
+	let { data, track, start, day, busy, onback, onsaved, ontoggle, ondelete, onadd, onremove, onmain, onreject, onchanged, onattach, onunrequest, onfranchise }: {
 		data: PageData; track: PageData['tracks'][number]; day: string | null; busy: boolean;
 		/** The clip to open first. */
 		start: number | null;
@@ -23,6 +24,8 @@
 		onattach: (files: FileList | null) => void;
 		/** Drops the requests that brought this song in. */
 		onunrequest: (ids: number[]) => Promise<void>;
+		/** Changes a franchise or the song's choice of them. The answer, or null if it failed. */
+		onfranchise: (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body: Record<string, unknown>, done?: string) => Promise<{ id?: number } | null>;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -82,6 +85,10 @@
 
 	<AlsoIn trackId={track.id} movies={others} main={movie} clips={clips.length} {busy} {onadd} {onremove} {onreject}
 		onmain={async (m) => { if (await onmain(m, movie)) movie = m; }} />
+
+	{#if data.franchises}
+		<Franchises trackId={track.id} {...data.franchises} answers={[...(movie ? [movie] : []), ...others]} {busy} onchange={onfranchise} {onadd} />
+	{/if}
 
 	{#if clips.length}
 		<div>

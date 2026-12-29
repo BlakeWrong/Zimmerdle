@@ -3,6 +3,7 @@ import { parseFile } from 'music-metadata';
 import { join } from 'node:path';
 import { addMovie, makeMain } from '#lib/server/answers.ts';
 import { db, musicDir, tmdbKey, today } from '#lib/server/app.ts';
+import { findFranchises } from '#lib/server/franchises.ts';
 import { freezePast } from '#lib/server/archive.ts';
 import { suggestMovies } from '#lib/server/appearances.ts';
 import type { Movie } from '#lib/server/movies.ts';
@@ -35,6 +36,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const { trackId, movie } = await request.json();
 	freezePast(db, today());
 	addMovie(db, song(trackId).id, checked(movie));
+	await findFranchises(db, tmdbKey, { movie: movie.id }).catch(() => {}); // it's tried again later
 	return json({ ok: true });
 };
 
@@ -43,6 +45,7 @@ export const PUT: RequestHandler = async ({ request }) => {
 	const { trackId, movie, previous } = await request.json();
 	freezePast(db, today());
 	makeMain(db, song(trackId).id, checked(movie), isMovie(previous) ? previous : null);
+	await findFranchises(db, tmdbKey, { movie: movie.id }).catch(() => {});
 	return json({ ok: true });
 };
 

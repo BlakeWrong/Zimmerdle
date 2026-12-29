@@ -1,16 +1,17 @@
 import type { Answer } from '../game';
 import type { DB } from './db';
+import { isNear } from './franchises';
 import { saveMovie, type Movie } from './movies';
 
 /** Marks a guess for a date, and gives the answer to show. Null when no song is set for the date. */
-export function checkGuess(db: DB, date: string, movieId: unknown): { correct: boolean; answer: Answer } | null {
+export function checkGuess(db: DB, date: string, movieId: unknown): { correct: boolean; /** Wrong, but from the right franchise. */ close: boolean; answer: Answer } | null {
 	const clip = db
 		.prepare(
-			`SELECT c.id, COALESCE(p.movie_id, c.movie_id) AS movie_id, n.title AS track, n.artist FROM schedule s
+			`SELECT c.id, c.track_id, COALESCE(p.movie_id, c.movie_id) AS movie_id, n.title AS track, n.artist FROM schedule s
 			 LEFT JOIN past_days p ON p.date = s.date
 			 JOIN clips c ON c.id = COALESCE(p.clip_id, s.clip_id) JOIN song_names n ON n.track_id = c.track_id WHERE s.date = ?`
 		)
-		.get(date) as { id: number; movie_id: number; track: string; artist: string | null } | undefined;
+		.get(date) as { id: number; track_id: number; movie_id: number; track: string; artist: string | null } | undefined;
 	if (!clip) return null;
 	const movies = db
 		.prepare(
@@ -25,6 +26,7 @@ export function checkGuess(db: DB, date: string, movieId: unknown): { correct: b
 	const show = ({ title, year, poster_path }: Movie) => ({ title, year, poster_path });
 	return {
 		correct: !!guessed,
+		close: !guessed && isNear(db, clip.track_id, movieId),
 		answer: { ...show(shown), track: clip.track, artist: clip.artist, also: movies.filter((m) => m !== shown).map(show) }
 	};
 }

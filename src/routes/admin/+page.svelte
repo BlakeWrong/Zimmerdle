@@ -161,6 +161,7 @@
 						await open('?view=requests');
 						say(`Removed the request for ${title}.`);
 					}}
+					onfranchise={async (method, body, done) => { const out = await send(method, '/admin/api/franchise', body); if (out && done) say(done); return out; }}
 					onattach={(files) => upload(files, { trackId: song.id })} onchanged={async (text) => { await invalidateAll(); say(text); }}
 					onadd={(movie) => link(song.id, movie, `${movie.title} added.`)}
 					onmain={async (movie, previous) => { const ok = !!(await send('PUT', '/admin/api/also', { trackId: song.id, movie, previous })); if (ok) say(`${movie.title} is now the main movie.`); return ok; }}

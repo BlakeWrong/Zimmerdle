@@ -4,7 +4,7 @@ import { formatDate } from './dates';
 export const STEPS = [2, 4, 7, 10, 16, 30];
 export const FULL = STEPS[STEPS.length - 1];
 
-export interface Guess { title: string | null; correct: boolean } // no title: skipped
+export interface Guess { title: string | null; correct: boolean; /** Wrong, but from the right franchise. */ close?: boolean } // no title: skipped
 interface Film { title: string; year: number | null; poster_path: string | null }
 /** `also` holds the other movies the song is in. Games saved before that existed don't have it. */
 export interface Answer extends Film { track: string; artist: string | null; also?: Film[] }
@@ -64,7 +64,7 @@ export function getStats(history: Map<string, Saved>, today: string): Stats {
 
 /** The result as emoji, giving nothing away. */
 export function shareText(guesses: Guess[], date: string): string {
-	const squares = STEPS.map((_, i) => { const g = guesses[i]; return !g ? '⬜' : g.correct ? '🟩' : g.title === null ? '⬛' : '🟥'; });
+	const squares = STEPS.map((_, i) => { const g = guesses[i]; return !g ? '⬜' : g.correct ? '🟩' : g.title === null ? '⬛' : g.close ? '🟨' : '🟥'; });
 	return `Zimmerdle ${formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' })} ${hasWon(guesses) ? guesses.length : 'X'}/${STEPS.length}\n${squares.join('')}`;
 }
 

@@ -63,7 +63,7 @@
 		sending = false;
 		if (!result) { message = 'Your guess didn’t go through. Try again.'; return; }
 		player?.stop();
-		guesses.push({ title: movie ? `${movie.title}${movie.year ? ` (${movie.year})` : ''}` : null, correct: result.correct });
+		guesses.push({ title: movie ? `${movie.title}${movie.year ? ` (${movie.year})` : ''}` : null, correct: result.correct, ...(result.close ? { close: true } : {}) });
 		answer = result.answer;
 		[choice, query] = [null, ''];
 		const late = !!answer && result.late;
@@ -88,10 +88,10 @@
 	<ol aria-label="Your guesses">
 		{#each STEPS as _, i (i)}
 			{const g = $derived(guesses[i])}
-			<li class={{ yes: g?.correct, no: g && !g.correct && g.title !== null, skipped: g?.title === null, now: !answer && i === guesses.length }}>
+			<li class={{ yes: g?.correct, close: g?.close, no: g && !g.correct && !g.close && g.title !== null, skipped: g?.title === null, now: !answer && i === guesses.length }}>
 				{#if g}
-					<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" role="img" aria-label={g.correct ? 'Right:' : g.title === null ? '' : 'Wrong:'} aria-hidden={g.title === null}><path d={g.correct ? 'M2.5 8.5l3.5 4L13.5 4' : g.title === null ? 'M3 3l5 5-5 5M8.5 3l5 5-5 5' : 'M3 3l10 10M13 3L3 13'} /></svg>
-					<span>{g.title ?? 'Skipped'}</span>
+					<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" role="img" aria-label={g.correct ? 'Right:' : g.title === null ? '' : g.close ? 'Close:' : 'Wrong:'} aria-hidden={g.title === null}><path d={g.correct ? 'M2.5 8.5l3.5 4L13.5 4' : g.title === null ? 'M3 3l5 5-5 5M8.5 3l5 5-5 5' : g.close ? 'M2 9.5c2-3.5 4-3.5 6-1.5s4 2 6-1.5' : 'M3 3l10 10M13 3L3 13'} /></svg>
+					<span>{g.title ?? 'Skipped'}{#if g.close}<small>Right franchise, wrong movie</small>{/if}</span>
 				{/if}
 			</li>
 		{/each}
@@ -147,6 +147,9 @@
 	li.skipped { color: var(--dim); }
 	li.yes { border-color: #4caf50; }
 	li.yes svg { color: #4caf50; }
+	li.close { border-color: var(--near); }
+	li.close svg, li small { color: var(--near); }
+	li small { display: block; font-size: 14px; line-height: 1.25; }
 	li.no { border-color: var(--bad); }
 	li.no svg { color: var(--bad); }
 	.result-area:empty, .result-area:not(:has(section)) { display: none; }
