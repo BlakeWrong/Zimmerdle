@@ -23,6 +23,7 @@
 
 	onMount(() => {
 		progress.read();
+		void progress.sendEarlier();
 		progress.countFrom(data.nextIn);
 		let loading = false;
 		const timer = setInterval(async () => {
@@ -95,7 +96,7 @@
 				<p>Some songs have been in more than one movie. When that happens, any of them is a right answer.</p>
 				<p>There’s one new song a day, and everyone gets the same one. Every past day is in the archive.</p>
 				<p>It’s inspired by Heardle, the daily song game.</p>
-				<p>Your results and stats are saved in this browser only.</p>
+				<p>Your results and stats are saved in this browser. Everyone’s guesses are also counted, without names, to show how each day went.</p>
 				<p class="credit dim">{@render credit()}</p>
 			</div>
 		</Modal>

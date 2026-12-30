@@ -13,7 +13,7 @@
 
 <div class="reset" role="status">
 	{#if step === 'asking'}
-		<p><strong>Erase all your results?</strong> This clears your stats, your streaks and every day in the archive from this browser. It can’t be undone.</p>
+		<p><strong>Erase all your results?</strong> This clears your stats, your streaks and every day in the archive from this browser. It can’t be undone. Games you’ve finished still count in everyone’s results.</p>
 		<div class="buttons">
 			<button class="b" bind:this={keep} onclick={cancel}>Keep them</button>
 			<button class="b erase" onclick={() => (step = progress.eraseAll() ? 'done' : 'failed')}>Erase everything</button>

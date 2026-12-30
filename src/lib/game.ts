@@ -62,6 +62,14 @@ export function getStats(history: Map<string, Saved>, today: string): Stats {
 	};
 }
 
+/** A share of a total, such as "64%". */
+export function percent(n: number, of: number): string {
+	const p = of ? (n / of) * 100 : 0;
+	return p > 0 && p < 1 ? '<1%' : p > 99 && p < 100 ? '99%' : `${Math.round(p)}%`;
+}
+/** What each guess was, for counting a finished game. */
+export const kinds = (guesses: Guess[]) => guesses.map((g) => (g.correct ? 'right' : g.close ? 'close' : g.title === null ? 'skip' : 'wrong'));
+
 /** The result as emoji, giving nothing away. */
 export function shareText(guesses: Guess[], date: string): string {
 	const squares = STEPS.map((_, i) => { const g = guesses[i]; return !g ? '⬜' : g.correct ? '🟩' : g.title === null ? '⬛' : g.close ? '🟨' : '🟥'; });

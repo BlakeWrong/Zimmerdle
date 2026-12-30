@@ -107,6 +107,30 @@ CREATE TABLE IF NOT EXISTS track_franchises (
   franchise_id INTEGER NOT NULL REFERENCES franchises(id),
   PRIMARY KEY (track_id, franchise_id)
 );
+-- Everyone's games. A player is a random id kept in one browser.
+CREATE TABLE IF NOT EXISTS plays (
+  player TEXT NOT NULL,
+  date TEXT NOT NULL,
+  late INTEGER NOT NULL,             -- played after its own day
+  tries INTEGER NOT NULL,            -- so far
+  won INTEGER,                       -- NULL while unfinished
+  PRIMARY KEY (player, date)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS plays_date ON plays(date);
+CREATE TABLE IF NOT EXISTS guesses (
+  player TEXT NOT NULL,
+  date TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('right', 'close', 'wrong', 'skip')),
+  movie_id INTEGER,                  -- TMDB id; NULL for a skip, or a game from before these were kept
+  PRIMARY KEY (player, date, attempt)
+) WITHOUT ROWID;
+-- Names of guessed movies that aren't in movies
+CREATE TABLE IF NOT EXISTS guessed_movies (
+  id INTEGER PRIMARY KEY,
+  title TEXT,                        -- NULL when there's no such movie
+  year INTEGER
+);
 `;
 
 export function openDb(file: string): DB {

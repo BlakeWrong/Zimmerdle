@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { db, gameUrl, tmdbKey, today } from '#lib/server/app.ts';
 import { findFranchises, songFranchises } from '#lib/server/franchises.ts';
+import { getResults, nameGuesses } from '#lib/server/plays.ts';
 import type { PageServerLoad } from './$types';
 import type { AdminClip, Scheduled } from './clips.ts';
 import { movieFromAlbum, type Movie } from '#lib/server/movies.ts';
@@ -13,6 +14,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const song = Number(url.searchParams.get('song'));
 	// So its franchise is there on opening. If the lookup is slow, it shows up on a later refresh.
 	if (song) await Promise.race([findFranchises(db, tmdbKey, { song }).catch(() => {}), new Promise((done) => setTimeout(done, 1500))]);
+	const showResults = !song && url.searchParams.get('view') === 'results';
+	if (showResults) await Promise.race([nameGuesses(db, tmdbKey).catch(() => {}), new Promise((done) => setTimeout(done, 1500))]);
 	// A song whose file has gone is kept while it has clips, so those can still be managed.
 	const tracks = db
 		.prepare(
@@ -52,6 +55,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		clips: clips.map((c): AdminClip => ({ ...c, also: others(c.track_id).filter((m) => m.id !== c.movie_id) })),
 		/** Of the song that's open */
 		franchises: songFranchises(db, song),
+		/** Only on its own screen */
+		results: showResults ? getResults(db, today()) : null,
 		requests, gameUrl, today: today(),
 		schedule: db.prepare('SELECT date, clip_id, source FROM schedule').all() as Scheduled,
 		tracks: tracks.map((t) => ({

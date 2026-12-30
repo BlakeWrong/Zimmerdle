@@ -1,10 +1,20 @@
 import { getContext, setContext } from 'svelte';
-import { readHistory, saveKey, type Saved } from '#lib/game.ts';
+import { isOver, kinds, readHistory, saveKey, type Saved } from '#lib/game.ts';
 
 // Storage can be blocked, for example in some private windows. The game still works then.
 export function stored<T>(use: (s: Storage) => T): T | null {
 	try { return use(localStorage); } catch { return null; }
 }
+
+/** This browser's random id, for counting it once. Null when it can't be kept, and then it isn't counted. */
+export const playerId = () => stored((s) => {
+	let id = s.getItem('zimmerdle:player');
+	if (!id) {
+		id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+		s.setItem('zimmerdle:player', id);
+	}
+	return id;
+});
 
 /** What the game's pages share: every day's result in this browser, and which pop-up is open. */
 export class Progress {
@@ -21,6 +31,18 @@ export class Progress {
 	read() {
 		this.history = stored(readHistory) ?? this.history;
 		this.ready = true;
+	}
+	/** Once per browser: counts the games finished before everyone's results were kept. */
+	async sendEarlier() {
+		if (stored((s) => s.getItem('zimmerdle:counted')) !== null) return;
+		const player = playerId();
+		if (!player) return;
+		const games = [...this.history].filter(([, g]) => isOver(g)).map(([date, g]) => ({ date, late: !!g.late, kinds: kinds(g.guesses) }));
+		if (games.length) {
+			const res = await fetch('/api/results', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player, games }) }).catch(() => null);
+			if (!res?.ok) return; // next visit
+		}
+		stored((s) => s.setItem('zimmerdle:counted', '1'));
 	}
 	save(date: string, saved: Saved) {
 		this.history = new Map(this.history).set(date, saved);

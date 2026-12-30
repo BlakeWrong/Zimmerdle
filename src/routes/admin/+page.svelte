@@ -9,6 +9,7 @@
 	import { player } from './player.svelte.ts';
 	import type { Movie } from '#lib/server/movies.ts';
 	import Requests from './Requests.svelte';
+	import Results from './Results.svelte';
 	import Schedule from './Schedule.svelte';
 	import SongPage from './SongPage.svelte';
 	import type { PageProps } from './$types';
@@ -20,7 +21,7 @@
 	const songId = $derived(Number(params.get('song')) || null);
 	const song = $derived(data.tracks.find((t) => t.id === songId));
 	const songDay = $derived.by(() => { const day = params.get('day'); return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= data.today ? day : null; });
-	const screen = $derived(songId ? 'song' : params.get('view') === 'requests' ? 'requests' : 'schedule');
+	const screen = $derived(songId ? 'song' : params.get('view') === 'requests' ? 'requests' : params.get('view') === 'results' ? 'results' : 'schedule');
 	// svelte-ignore state_referenced_locally
 	let schedule = $state<ScheduleView>({ day: data.today, week: 0, table: false, query: '' });
 
@@ -129,6 +130,7 @@
 			<nav aria-label="Main">
 				<a href="/admin" aria-current={screen === 'schedule' ? 'page' : undefined} onclick={() => player.stop()}>Schedule</a>
 				<a href="/admin?view=requests" aria-current={screen === 'requests' ? 'page' : undefined} onclick={() => player.stop()}>Requests{#if ready}<span class="ok">{ready} ready</span>{/if}</a>
+				<a href="/admin?view=results" aria-current={screen === 'results' ? 'page' : undefined} onclick={() => player.stop()}>Results</a>
 			</nav>
 			<div class="find" bind:this={findBox}>
 				<input class="f" type="search" aria-label="Find a song and its clips" placeholder="Find a song and its clips" autocomplete="off" bind:value={find}
@@ -150,6 +152,8 @@
 		{#if screen === 'requests'}
 			<Requests {data} {seed} {busy} onadded={added} onlink={link} onupload={(files, requestId) => upload(files, { requestId })} onscan={scan} onimported={async (text, bad) => { await invalidateAll(); say(text, bad); }} onclip={(id) => openSong(id)}
 				onremove={async (id, title) => { if (await send('DELETE', '/admin/api/wanted', { id })) say(`Removed the request for ${title}.`); }} />
+		{:else if screen === 'results'}
+			{#if data.results}<Results results={data.results} today={data.today} onsong={(id) => openSong(id)} />{/if}
 		{:else if song}
 			{#key song.id}
 				<SongPage {data} track={song} start={Number(params.get('clip')) || null} day={songDay} {busy} onback={() => open()} onsaved={saved}

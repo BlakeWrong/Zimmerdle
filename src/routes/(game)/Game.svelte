@@ -5,7 +5,8 @@
 	import MovieSearch from '#lib/MovieSearch.svelte';
 	import type { Movie } from '#lib/server/movies.ts';
 	import Player from './Player.svelte';
-	import { getProgress, stored } from './progress.svelte.ts';
+	import Crowd from './Crowd.svelte';
+	import { getProgress, playerId, stored } from './progress.svelte.ts';
 
 	let { date, clip, top, bar, below, onfinish, onreset }: {
 		/** The day being played. Make a new one of these for each day. */
@@ -57,7 +58,7 @@
 		message = '';
 		const res = await fetch('/api/guess', {
 			method: 'POST', headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ date, movieId: movie?.id ?? null, attempt: guesses.length + 1 })
+			body: JSON.stringify({ date, movieId: movie?.id ?? null, attempt: guesses.length + 1, player: playerId() })
 		}).catch(() => null);
 		const result = res?.ok ? await res.json().catch(() => null) : null;
 		sending = false;
@@ -123,6 +124,8 @@
 		<Player bind:this={player} src={clip} {limit} />
 		{#if answer}<div class="after">{@render bar(guesses)}</div>{/if}
 	</div>
+
+	{#if answer}<Crowd {date} now={won ? guesses.length : 0} />{/if}
 
 	{#if !answer}
 		<form onsubmit={(e) => { e.preventDefault(); if (picked) void submit(picked); }}>
